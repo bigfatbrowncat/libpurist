@@ -152,32 +152,32 @@ void Keyboards::initialize() {
 
 void Keyboards::updateHardware() {
     if (keyboards_poll_counter % polls_between_updates == 0) {
-        // Probing keyboards
+        // Probing keyboards.  Scan /dev/input/event* (not the by-path symlinks,
+        // which the gamepad/remote do not have) and let is_keyboard() decide
+        // whether each EV_KEY device is wanted.
         std::shared_ptr<input::Keyboard> keyboard;
-        fs::path input_path = "/dev/input/by-path/";
-        std::string suffix = "-event-kbd";
-        std::string device_path;
+        fs::path input_path = "/dev/input/";
         if (fs::is_directory(input_path)) {
             for (const auto & entry : fs::directory_iterator(input_path)) {
-                device_path = entry.path();
-                if (device_path.find(std::string(suffix)) == device_path.length() - suffix.size()) {
-                    // Looking for an existing keyboard
-                    bool exists = false;
-                    for (auto kbd : *this) {
-                        if (kbd->getNode() == device_path) {
-                            exists = true;
-                            break;
-                        }
+                std::string name = entry.path().filename().string();
+                if (name.compare(0, 5, "event") != 0)
+                    continue;
+                fs::path device_path = entry.path();
+                // Looking for an existing keyboard
+                bool exists = false;
+                for (auto kbd : *this) {
+                    if (kbd->getNode() == device_path) {
+                        exists = true;
+                        break;
                     }
-                    if (!exists) {
-                        keyboard = std::make_unique<input::Keyboard>(device_path);
-                        if (keyboard->initializeAndProbe(keymap, compose_table, keyboardHandler)) {
-                            std::cout << "Adding found keyboard: " << device_path << std::endl;
-                            this->push_back(keyboard);
-                            //break;  // Success
-                        }
+                }
+                if (!exists) {
+                    keyboard = std::make_shared<input::Keyboard>(device_path);
+                    if (keyboard->initializeAndProbe(keymap, compose_table, keyboardHandler)) {
+                        std::cout << "Adding found keyboard: " << device_path << std::endl;
+                        this->push_back(keyboard);
+                        //break;  // Success
                     }
-                    //keyboard = nullptr;
                 }
             }
         }

@@ -28,28 +28,18 @@ bool Keyboard::evdev_bit_is_set(const unsigned long *array, int bit)
 
 bool Keyboard::is_keyboard(int fd)
 {
-    int i;
     unsigned long evbits[NLONGS(EV_CNT)] = { 0 };
-    unsigned long keybits[NLONGS(KEY_CNT)] = { 0 };
 
     errno = 0;
     ioctl(fd, EVIOCGBIT(0, sizeof(evbits)), evbits);
     if (errno)
         return false;
 
-    if (!evdev_bit_is_set(evbits, EV_KEY))
-        return false;
-
-    errno = 0;
-    ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keybits)), keybits);
-    if (errno)
-        return false;
-
-    for (i = KEY_RESERVED; i <= KEY_MIN_INTERESTING; i++)
-        if (evdev_bit_is_set(keybits, i))
-            return true;
-
-    return false;
+    // Any device advertising the EV_KEY event type is treated as a keyboard.
+    // This matches the shell's proven gate and lets gamepad/remote buttons
+    // (codes beyond KEY_MIN_INTERESTING) through; the handler receives the raw
+    // evdev code and decides what to do with it.
+    return evdev_bit_is_set(evbits, EV_KEY);
 }
 
 Keyboard::Keyboard(const fs::path& node) : node(node), fd(-1) { 
@@ -354,15 +344,15 @@ void Keyboard::process_event(uint16_t type, uint16_t code, int32_t value, bool w
 
     if (value == KEY_STATE_REPEAT) {
         if (keyboardHandler != nullptr) {
-            keyboardHandler->onKeyPress(*this, keysym, mods, leds, true);
+            keyboardHandler->onKeyPress(*this, keysym, code, mods, leds, true);
         }
     } else if (value == KEY_STATE_PRESS) {
         if (keyboardHandler != nullptr) {
-            keyboardHandler->onKeyPress(*this, keysym, mods, leds, false);
+            keyboardHandler->onKeyPress(*this, keysym, code, mods, leds, false);
         }
     } else if (value == KEY_STATE_RELEASE) {
         if (keyboardHandler != nullptr) {
-            keyboardHandler->onKeyRelease(*this, keysym, mods, leds);
+            keyboardHandler->onKeyRelease(*this, keysym, code, mods, leds);
         }
     } else {
         throw std::runtime_error("Impossible case");

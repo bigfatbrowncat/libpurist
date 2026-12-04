@@ -94,8 +94,8 @@ public:
 		platform.lock()->stop();
 	}
 
-    void onKeyPress(pi::Keyboard& kbd, uint32_t keyCode, pi::Modifiers mods, pi::Leds leds, bool repeat) override { }
-    void onKeyRelease(pi::Keyboard& kbd, uint32_t keyCode, pi::Modifiers mods, pi::Leds leds) override { }
+    void onKeyPress(pi::Keyboard& kbd, uint32_t keyCode, uint16_t keycode, pi::Modifiers mods, pi::Leds leds, bool repeat) override { }
+    void onKeyRelease(pi::Keyboard& kbd, uint32_t keyCode, uint16_t keycode, pi::Modifiers mods, pi::Leds leds) override { }
 };
 
 

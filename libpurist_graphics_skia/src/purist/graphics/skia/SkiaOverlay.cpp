@@ -8,7 +8,7 @@
 #include <include/core/SkTypeface.h>
 
 
-#include <include/private/base/SkMalloc.h>
+#include <include/private/SkMalloc.h>
 
 // #ifdef __APPLE__
 // #  include <include/ports/SkFontMgr_mac_ct.h>

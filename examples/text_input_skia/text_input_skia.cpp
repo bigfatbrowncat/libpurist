@@ -175,14 +175,14 @@ public:
     void onCharacter(pi::Keyboard& kbd, char32_t charCode, pi::Modifiers mods, pi::Leds leds) override { 
 		textInput.onCharacter(kbd, charCode);
 	}
-    void onKeyPress(pi::Keyboard& kbd, uint32_t keysym, pi::Modifiers mods, pi::Leds leds, bool repeat) override { 
+    void onKeyPress(pi::Keyboard& kbd, uint32_t keysym, uint16_t keycode, pi::Modifiers mods, pi::Leds leds, bool repeat) override { 
 		if (keysym == XKB_KEY_Escape) {
 			platform.lock()->stop();
 		} else {
 			textInput.onKeyPress(kbd, keysym, mods, leds, repeat);
 		}
 	}
-    void onKeyRelease(pi::Keyboard& kbd, uint32_t keysym, pi::Modifiers mods, pi::Leds leds) override { }
+    void onKeyRelease(pi::Keyboard& kbd, uint32_t keysym, uint16_t keycode, pi::Modifiers mods, pi::Leds leds) override { }
 };
 
 

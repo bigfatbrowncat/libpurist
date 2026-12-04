@@ -8,6 +8,7 @@
 #include <include/gpu/ganesh/gl/GrGLTypes.h>
 #include <include/gpu/ganesh/gl/GrGLInterface.h>
 #include <include/gpu/ganesh/gl/GrGLBackendSurface.h>
+#include <include/gpu/ganesh/gl/GrGLAssembleInterface.h>
 #include <include/gpu/ganesh/gl/egl/GrGLMakeEGLInterface.h>
 #include <src/gpu/ganesh/gl/GrGLDefines.h>
 
@@ -19,6 +20,14 @@
 #include <cassert>
 
 namespace purist::graphics::skia {
+
+GrGLGetProc SkiaEGLOverlay::s_glProc = nullptr;
+void *SkiaEGLOverlay::s_glCtx = nullptr;
+
+void SkiaEGLOverlay::setGLProc(GrGLGetProc proc, void *ctx) {
+    s_glProc = proc;
+    s_glCtx = ctx;
+}
 
 SkiaEGLOverlay::~SkiaEGLOverlay() {
     sSurface = nullptr;
@@ -37,7 +46,18 @@ bool SkiaEGLOverlay::updateBuffer(uint32_t w, uint32_t h) {
     if (sContext == nullptr || sContext->abandoned()) {
         // TODO When the context is recreated, all SkImage objects become invalid! SO SOME SIGNAL SHOULD BE PASSED TO THE CLIENT!
 
-        auto interface = GrGLInterfaces::MakeEGL();
+        // A fully static shell has no linked GL symbols: it dlopen's the GL
+        // library and hands us a get-proc callback.  The interface MUST be
+        // assembled from that callback -- GrGLMakeAssembledGLESInterface does
+        // pure runtime lookups and creates NO link-time references to gl*
+        // entry points.  We must never call GrGLInterfaces::MakeEGL(): that
+        // object takes the address of every gl* entry point, producing hard
+        // link-time references a fully static shell cannot satisfy.
+        if (s_glProc == nullptr)
+            throw std::runtime_error(
+                "SkiaEGLOverlay: no GL get-proc installed (setGLProc must be "
+                "called before the first draw)");
+        auto interface = GrGLMakeAssembledGLESInterface(s_glCtx, s_glProc);
         sContext = GrDirectContexts::MakeGL(interface);
         
         sSurface = nullptr;
@@ -76,12 +96,16 @@ bool SkiaEGLOverlay::updateBuffer(uint32_t w, uint32_t h) {
             0, // stencil bits
             framebufferInfo);
 
-        //(replace line below with this one to enable correct color spaces) sSurface = SkSurfaces::WrapBackendRenderTarget(sContext, backendRenderTarget, kBottomLeft_GrSurfaceOrigin, colorType, SkColorSpace::MakeSRGB(), nullptr).release();
+        // The RG353M panel scans out the framebuffer top-to-bottom but the
+        // physical glass mirrors it vertically, so the shell renders with a
+        // kTopLeft origin + an explicit per-frame vertical flip (matching the
+        // proven pre-purist shell exactly).  kTopLeft keeps drawIntoSurface's
+        // logical y-down coordinates mapping straight to buffer rows.
         GrRecordingContext* recContext = sContext.get();//.get());
 
         sSurface = SkSurfaces::WrapBackendRenderTarget(recContext,
             backendRenderTarget,
-            kBottomLeft_GrSurfaceOrigin,
+            kTopLeft_GrSurfaceOrigin,
             colorType,
             nullptr,
             nullptr);

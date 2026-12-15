@@ -45,11 +45,6 @@ void DisplayContentsHandlerForSkia::drawIntoBuffer(std::shared_ptr<Display> disp
 	auto* canvas = sSurface->getCanvas();
     canvas->save();
 
-    // With EGL backend SkSurface can be bigger than the Display
-    // (because the surface will have the dimensions of the biggest display connected to the system)
-    // To align the display with the surface, we need this translation
-    canvas->translate(0, sSurface->height() - display->getMode().getHeight());
-    
     if (orientation == DisplayOrientation::LEFT_VERTICAL) {
         canvas->translate(tw, 0);
         canvas->rotate(90);

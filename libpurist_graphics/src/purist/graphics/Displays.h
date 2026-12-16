@@ -23,6 +23,7 @@ private:
     std::shared_ptr<DisplayContentsHandler> displayContents;
     bool opengl;
     Displays::iterator findDisplayOnConnector(const ModeConnector& conn);
+    Displays::iterator findDisplayOnConnector(uint32_t connector_id);
 
 public:
     Displays(const Card& card, bool opengl) : card(card), opengl(opengl) { }

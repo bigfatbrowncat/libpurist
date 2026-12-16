@@ -76,6 +76,10 @@ public:
     void setContentsHandler(std::shared_ptr<DisplayContentsHandler> contents);
     void updateInDrawingLoop();
     uint32_t getConnectorId() const override { return connector_id; }
+    /* True once this display is fully set up and flipping (state
+     * IN_DRAWING_LOOP).  Used by the hardware poll to skip the expensive
+     * connector re-probe for displays that are already running. */
+    bool isActive() const { return state == State::IN_DRAWING_LOOP; }
     uint32_t getFramebuffersCount() const override { return framebuffers.size(); }
     uint32_t getCrtcId() const { return crtc_id; }
     const Mode& getMode() const override { return *mode; }

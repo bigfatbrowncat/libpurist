@@ -42,6 +42,16 @@ private:
 
 	int page_flips_pending = 0;
 
+	// Temporary per-frame timing instrumentation: how long each draw() phase
+	// takes (makeCurrent / render / swap / page-flip) plus the idle gap since
+	// the previous draw of THIS display.  Used to find where the dual-display
+	// ~36 ms cycle goes; removed once the fps bottleneck is pinned down.
+	uint64_t dbg_prev_end_ns = 0;
+	uint64_t dbg_mc_ns = 0, dbg_render_ns = 0, dbg_swap_ns = 0, dbg_flip_ns = 0;
+	uint64_t dbg_gap_ns = 0;
+	uint32_t dbg_n = 0;
+	uint64_t dbg_log_ns = 0;
+
     // bool crtc_set_successfully = false;
     // bool is_in_drawing_loop = false;
 	bool destroying_in_progress = false;

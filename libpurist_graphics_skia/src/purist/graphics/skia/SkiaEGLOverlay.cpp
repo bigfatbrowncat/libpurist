@@ -18,6 +18,7 @@
 #include <string>
 #include <iostream>
 #include <cassert>
+#include <cstdio>
 
 namespace purist::graphics::skia {
 
@@ -31,6 +32,7 @@ void SkiaEGLOverlay::setGLProc(GrGLGetProc proc, void *ctx) {
 
 SkiaEGLOverlay::~SkiaEGLOverlay() {
     sSurface = nullptr;
+    sTargets.clear();
     sContext = nullptr;
 }
 
@@ -59,62 +61,93 @@ bool SkiaEGLOverlay::updateBuffer(uint32_t w, uint32_t h) {
                 "called before the first draw)");
         auto interface = GrGLMakeAssembledGLESInterface(s_glCtx, s_glProc);
         sContext = GrDirectContexts::MakeGL(interface);
-        
+
+        // A fresh context invalidates every GL object, including the FBOs the
+        // cached surfaces wrap, and the FBO ids may be recycled.  Drop them all.
         sSurface = nullptr;
+        sTargets.clear();
+        sLastFbo = 0;
     }
 
     assert(sSurface == nullptr || (sSurface->width() > 0 && sSurface->height() > 0));
 
-    bool refreshed = sSurface == nullptr || sSurface->width() != w || sSurface->height() != h;
+    // The FBO currently bound by eglMakeCurrent() (called from
+    // EGLTargetSurfaceImpl::makeCurrent() for the framebuffer this frame's
+    // draw() will flip to).  Every display -- and every back buffer behind a
+    // display -- has its own FBO, so the Skia surface MUST follow this value;
+    // otherwise a second display (or the other back buffer) would keep drawing
+    // into a stale surface bound to the wrong framebuffer.
+    GrGLint buffer;
+    glGetIntegerv(/*interface,*/ GR_GL_FRAMEBUFFER_BINDING, &buffer);
+    const uint32_t fbo = (uint32_t)buffer;
 
-    if (sSurface == nullptr || (uint32_t)sSurface->width() < w || (uint32_t)sSurface->height() < h) {
-        std::cout << "Allocating EGL surface: " << w << "x" << h << std::endl;
-        // auto interface = GrGLInterfaces::MakeEGL();
-        // sContext = GrDirectContexts::MakeGL(interface);
+    // Throttled trace of the bound FBO.  The first few calls reveal the
+    // warm-up pattern (how many distinct FBOs the displays cycle through);
+    // after that one line every 250 calls confirms the binding keeps
+    // alternating per display instead of sticking to a single stale FBO.
+    if (++sCalls <= 8 || sCalls % 250 == 0) {
+        printf("updateBuffer #%u: FBO %u %ux%u\n", sCalls, fbo, w, h);
+        fflush(stdout);
+    }
 
-        GrGLFramebufferInfo framebufferInfo;
-
-        // Wrap the frame buffer object attached to the screen in a Skia render target so Skia can
-        // render to it
-        GrGLint buffer;
-        glGetIntegerv(/*interface,*/ GR_GL_FRAMEBUFFER_BINDING, &buffer);
-
-        // We are always using OpenGL and we use RGBA8 internal format for both RGBA and BGRA configs in OpenGL.
-        //(replace line below with this one to enable correct color spaces) framebufferInfo.fFormat = GL_SRGB8_ALPHA8;
-        framebufferInfo.fFormat = GR_GL_RGBA8;
-        framebufferInfo.fFBOID = (GrGLuint) buffer;
-
-        SkColorType colorType = kRGBA_8888_SkColorType;
-        uint32_t mw = w, mh = h;
-        if (sSurface != nullptr) {
-            mw = (uint32_t)sSurface->width() > w ? sSurface->width() : w;
-            mh = (uint32_t)sSurface->height() > h ? sSurface->height() : h;
-        }
-
-        GrBackendRenderTarget backendRenderTarget = GrBackendRenderTargets::MakeGL(mw, mh,
-            0, // sample count
-            0, // stencil bits
-            framebufferInfo);
-
-        // The RG353M panel scans out the framebuffer top-to-bottom but the
-        // physical glass mirrors it vertically, so the shell renders with a
-        // kTopLeft origin + an explicit per-frame vertical flip (matching the
-        // proven pre-purist shell exactly).  kTopLeft keeps drawIntoSurface's
-        // logical y-down coordinates mapping straight to buffer rows.
-        GrRecordingContext* recContext = sContext.get();//.get());
-
-        sSurface = SkSurfaces::WrapBackendRenderTarget(recContext,
-            backendRenderTarget,
-            kTopLeft_GrSurfaceOrigin,
-            colorType,
-            nullptr,
-            nullptr);
-
-        if (sSurface == nullptr) {
-            throw std::runtime_error("Can not create Skia surface.");
+    // Reuse the cached surface for this exact FBO + size.  A double-buffered
+    // display alternates between two FBOs, so after the first two frames the
+    // cache always hits and no reallocation happens.
+    for (const TargetEntry& entry : sTargets) {
+        if (entry.fboId == fbo && entry.width == w && entry.height == h) {
+            const bool refreshed = (fbo != sLastFbo);
+            sSurface = entry.surface;
+            sLastFbo = fbo;
+            return refreshed;
         }
     }
 
+    // No cached surface for this FBO yet: wrap it in a new Skia render target.
+    printf("Allocating EGL surface for FBO %u: %ux%u\n", fbo, w, h);
+    fflush(stdout);
+
+    GrGLFramebufferInfo framebufferInfo;
+
+    // Wrap the frame buffer object attached to the screen in a Skia render target so Skia can
+    // render to it
+    // We are always using OpenGL and we use RGBA8 internal format for both RGBA and BGRA configs in OpenGL.
+    //(replace line below with this one to enable correct color spaces) framebufferInfo.fFormat = GL_SRGB8_ALPHA8;
+    framebufferInfo.fFormat = GR_GL_RGBA8;
+    framebufferInfo.fFBOID = (GrGLuint)fbo;
+
+    SkColorType colorType = kRGBA_8888_SkColorType;
+
+    // The RG353M panel scans out the framebuffer top-to-bottom but the
+    // physical glass mirrors it vertically, so the shell renders with a
+    // kTopLeft origin + an explicit per-frame vertical flip (matching the
+    // proven pre-purist shell exactly).  kTopLeft keeps drawIntoSurface's
+    // logical y-down coordinates mapping straight to buffer rows.
+    GrRecordingContext* recContext = sContext.get();
+
+    sk_sp<SkSurface> surface = SkSurfaces::WrapBackendRenderTarget(recContext,
+        GrBackendRenderTargets::MakeGL(w, h,
+            0, // sample count
+            0, // stencil bits
+            framebufferInfo),
+        kTopLeft_GrSurfaceOrigin,
+        colorType,
+        nullptr,
+        nullptr);
+
+    if (surface == nullptr) {
+        throw std::runtime_error("Can not create Skia surface.");
+    }
+
+    // Defensive bound: FBO ids are recycled by the GL driver, so the cache
+    // should stay tiny; if it ever grows unexpectedly large (e.g. a context
+    // churn loop) drop everything and rebuild lazily.
+    if (sTargets.size() >= 32)
+        sTargets.clear();
+
+    const bool refreshed = true;
+    sTargets.push_back(TargetEntry{ fbo, w, h, surface });
+    sSurface = surface;
+    sLastFbo = fbo;
     return refreshed;
 }
 

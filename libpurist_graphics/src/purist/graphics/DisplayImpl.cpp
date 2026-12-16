@@ -13,6 +13,17 @@
 #include <cassert>
 
 #include <iostream>
+#include <cstdio>
+#include <ctime>
+
+namespace {
+/* CLOCK_MONOTONIC nanoseconds for the draw() timing instrumentation below. */
+inline uint64_t mono_ns() {
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+}
 
 namespace purist::graphics {
 
@@ -164,9 +175,14 @@ void DisplayImpl::draw()
 	FrameBufferImpl *next_framebuffer = framebuffers[next_framebuffer_index].get();
 
 	auto next_fb_target = /*std::dynamic_pointer_cast<TargetSurfaceBackface>(*/next_framebuffer->getTargetBackface();//);
+	uint64_t t0 = mono_ns();
+	uint64_t gap = dbg_prev_end_ns ? t0 - dbg_prev_end_ns : 0;
 	next_fb_target->makeCurrent();
+	uint64_t t1 = mono_ns();
 	contents->drawIntoBuffer(shared_from_this(), next_fb_target);
+	uint64_t t2 = mono_ns();
 	next_fb_target->swap();
+	uint64_t t3 = mono_ns();
 
 	auto user_data = this;
 
@@ -181,11 +197,36 @@ void DisplayImpl::draw()
 			page_flips_pending += 1;
 		}
 	}
+	uint64_t t4 = mono_ns();
 
 	if (ret == 0) {
 		// Switching the buffer
 		current_framebuffer_index = next_framebuffer_index;
 	}
+
+	/* --- timing report (every 100 frames).  C stdio, unlike std::cout which
+	 * gets mangled by the init relay.  gap = idle since this display's previous
+	 * draw (includes the OTHER display's draw + the wait for the next flip). */
+	dbg_mc_ns += t1 - t0;
+	dbg_render_ns += t2 - t1;
+	dbg_swap_ns += t3 - t2;
+	dbg_flip_ns += t4 - t3;
+	dbg_gap_ns += gap;
+	if (++dbg_n >= 100) {
+		uint64_t t_end = mono_ns();
+		double wall = dbg_log_ns ? (double)(t_end - dbg_log_ns) / 1e9 : 0.0;
+		double n = (double)dbg_n;
+		printf("draw conn %u: %.1f fps | gap %.2f mkcur %.2f render %.2f swap %.2f flip %.2f ms\n",
+		       connector_id, wall > 0 ? (double)dbg_n / wall : 0.0,
+		       (double)dbg_gap_ns / 1e6 / n, (double)dbg_mc_ns / 1e6 / n,
+		       (double)dbg_render_ns / 1e6 / n, (double)dbg_swap_ns / 1e6 / n,
+		       (double)dbg_flip_ns / 1e6 / n);
+		fflush(stdout);
+		dbg_mc_ns = dbg_render_ns = dbg_swap_ns = dbg_flip_ns = dbg_gap_ns = 0;
+		dbg_n = 0;
+		dbg_log_ns = t_end;
+	}
+	dbg_prev_end_ns = mono_ns();
 }
 
 /*

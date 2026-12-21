@@ -26,7 +26,9 @@ add_compile_definitions($<$<CONFIG:DEBUG>:-DSK_TRIVIAL_ABI=[[clang::trivial_abi]
 
 #set(LIB_DIR "lib-$<$<CONFIG:Debug>:debug>$<$<CONFIG:Release>:release>")
 
-# Configure pkg-config for sysroot
-set(ENV{PKG_CONFIG_DIR} "")
-set(ENV{PKG_CONFIG_LIBDIR} "${CMAKE_SYSROOT}/usr/lib/pkgconfig:${CMAKE_SYSROOT}/usr/share/pkgconfig")
-set(ENV{PKG_CONFIG_SYSROOT_DIR} ${CMAKE_SYSROOT})
+# Configure pkg-config for sysroot (only when cross-compiling against a sysroot)
+if(CMAKE_SYSROOT)
+    set(ENV{PKG_CONFIG_DIR} "")
+    set(ENV{PKG_CONFIG_LIBDIR} "${CMAKE_SYSROOT}/usr/lib/pkgconfig:${CMAKE_SYSROOT}/usr/share/pkgconfig")
+    set(ENV{PKG_CONFIG_SYSROOT_DIR} ${CMAKE_SYSROOT})
+endif()

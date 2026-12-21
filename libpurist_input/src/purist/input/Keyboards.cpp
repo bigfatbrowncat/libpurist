@@ -6,6 +6,7 @@
 #include <Resource.h>
 
 #include <cerrno>
+#include <algorithm>
 #include <memory>
 #include <vector>
 #include <cstring>

@@ -38,22 +38,9 @@ add_library(purist_graphics STATIC
 )
 
 find_package(PkgConfig REQUIRED)
-#pkg_search_module(EVDEV REQUIRED libevdev)
-#pkg_search_module(DRM REQUIRED libdrm)
-#pkg_search_module(GBM REQUIRED gbm)
-#pkg_search_module(XKB_COMMON REQUIRED xkbcommon)
-#pkg_search_module(GLES2 REQUIRED glesv2)
-#pkg_search_module(GLVND REQUIRED libglvnd)
 
 target_compile_features(purist_graphics PUBLIC cxx_std_17)
 set_property(TARGET purist_graphics PROPERTY POSITION_INDEPENDENT_CODE ON)
-target_include_directories(purist_graphics PRIVATE ${DRM_INCLUDE_DIRS})
-target_include_directories(purist_graphics PRIVATE ${GBM_INCLUDE_DIRS})
-#target_include_directories(purist_graphics PRIVATE ${EVDEV_INCLUDE_DIRS})
-#target_include_directories(purist_graphics PRIVATE ${XKB_COMMON_INCLUDE_DIRS})
-target_include_directories(purist_graphics PUBLIC ${GLES2_INCLUDE_DIRS})
-
-#target_include_directories(purist_graphics PUBLIC ${purist_third_party}/evdevw/include)
 
 # Publishing the include dir
 target_include_directories(purist_graphics PUBLIC ${purist_graphics_SOURCE_DIR}/include)
@@ -61,128 +48,150 @@ target_include_directories(purist_graphics PUBLIC ${purist_graphics_SOURCE_DIR}/
 # Using includes from libpurist_platform
 target_include_directories(purist_graphics PUBLIC ${purist_platform_SOURCE_DIR}/include)
 
+if(purist_prefix)
+    target_include_directories(purist_graphics PRIVATE ${DRM_INCLUDE_DIRS})
+    target_include_directories(purist_graphics PRIVATE ${GBM_INCLUDE_DIRS})
+    target_include_directories(purist_graphics PUBLIC ${GLES2_INCLUDE_DIRS})
 
-target_include_directories(purist_graphics PUBLIC ${purist_third_party}/prefix/include)
-target_include_directories(purist_graphics PUBLIC ${purist_third_party}/prefix/include/libdrm)  # TODO Remove this when the third party components are ordered
-target_link_directories(purist_graphics PUBLIC ${purist_third_party}/prefix/lib/${CMAKE_SYSTEM_PROCESSOR}-linux-musl)
-target_link_directories(purist_graphics PUBLIC ${purist_third_party}/prefix/lib)
+    target_include_directories(purist_graphics PUBLIC ${purist_prefix}/include)
+    target_include_directories(purist_graphics PUBLIC ${purist_prefix}/include/libdrm)  # TODO Remove this when the third party components are ordered
+    target_link_directories(purist_graphics PUBLIC ${purist_prefix}/lib/${CMAKE_SYSTEM_PROCESSOR}-linux-musl)
+    target_link_directories(purist_graphics PUBLIC ${purist_prefix}/lib)
 
-target_link_options(purist_graphics PRIVATE "-Wl,-z,muldefs")
+    target_link_options(purist_graphics PRIVATE "-Wl,-z,muldefs")
 
-target_link_libraries(purist_graphics PUBLIC 
-    evdev
-    xkbcommon
+    target_link_libraries(purist_graphics PUBLIC 
+        evdev
+        xkbcommon
 
-    z
-    drm 
+        z
+        drm 
 
-    pciaccess
+        pciaccess
 
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,drm_intel>
-    gbm 
-    #GLdispatch  # from glvnd
-    #GLESv2      # from glvnd
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,drm_intel>
+        gbm 
+        #GLdispatch  # from glvnd
+        #GLESv2      # from glvnd
 
-    #EGL_mesa
+        #EGL_mesa
 
-    #-Wl,-Bdynamic
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/prefix/lib/aarch64-linux-musl/libgallium_dri.so>
-    #-Wl,-Bstatic
+        #-Wl,-Bdynamic
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/prefix/lib/aarch64-linux-musl/libgallium_dri.so>
+        #-Wl,-Bstatic
 
-    ${purist_third_party}/prefix/lib/${CMAKE_SYSTEM_PROCESSOR}-linux-musl/libgallium_dri.a
-    $<LINK_LIBRARY:WHOLE_ARCHIVE,${purist_third_party}/prefix/lib/${CMAKE_SYSTEM_PROCESSOR}-linux-musl/gbm/dri_gbm.a>
+        ${purist_prefix}/lib/${CMAKE_SYSTEM_PROCESSOR}-linux-musl/libgallium_dri.a
+        $<LINK_LIBRARY:WHOLE_ARCHIVE,${purist_prefix}/lib/${CMAKE_SYSTEM_PROCESSOR}-linux-musl/gbm/dri_gbm.a>
 
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/mesa/libmesa.a>
 
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/mesa/libmesa.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/compiler/nir/libnir.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/compiler/libcompiler.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/compiler/glsl/libglsl.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/compiler/glsl/libglsl_util.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/gallium/auxiliary/pipe-loader/libpipe_loader_static.a>
 
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/compiler/nir/libnir.a>
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/compiler/libcompiler.a>
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/compiler/glsl/libglsl.a>
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/compiler/glsl/libglsl_util.a>
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/gallium/auxiliary/pipe-loader/libpipe_loader_static.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/gallium/auxiliary/libgallium.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/mesa/glapi/shared-glapi/libglapi.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/gallium/frontends/dri/libdri.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/gallium/winsys/sw/kms-dri/libswkmsdri.a>
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,EGL_mesa>
 
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/gallium/auxiliary/libgallium.a>
+        EGL         # from glvnd
+        #GLdispatch
+        GLESv2
 
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/mesa/glapi/shared-glapi/libglapi.a>
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/gallium/frontends/dri/libdri.a>
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/mesa-meson-build/src/gallium/winsys/sw/kms-dri/libswkmsdri.a>
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,EGL_mesa>
+        SPIRV-Tools
+        #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/prefix/lib/aarch64-linux-musl/gbm/dri_gbm.a>
+        #/home/il/projects/libpurist/third-party/prefix/lib/aarch64-linux-musl/gbm/dri_gbm.a
+        
+        -Wl,--allow-multiple-definition
+        #-Wl,-u,gbmint_get_backend
+        
+        
+        #/home/il/projects/libpurist/third-party/prefix/lib/aarch64-linux-musl/libgallium.a
+        
+        LLVMCore
+        LLVMSupport
+        LLVMAArch64Desc
+        LLVMX86Desc
+        LLVMMC
+        LLVMTargetParser
+        LLVMAArch64Utils
+        LLVMRuntimeDyld
+        LLVMObject
+        LLVMBitReader
+        LLVMTextAPI
+        LLVMBinaryFormat
+        LLVMDemangle
+        LLVMTarget
+        LLVMRemarks
+        LLVMMCJIT
+        LLVMAArch64CodeGen
+        LLVMX86CodeGen
+        LLVMCodeGen
+        LLVMAnalysis
+        LLVMTransformUtils
+        LLVMProfileData
+        LLVMGlobalISel
+        LLVMDebugInfoDWARF
+        LLVMCodeGenTypes
+        LLVMAsmPrinter
+        LLVMDebugInfoCodeView
+        LLVMDebugInfoDWARFLowLevel
+        LLVMCGData
+        LLVMMCParser
+        LLVMScalarOpts
+        LLVMSelectionDAG
+        LLVMExecutionEngine
+        LLVMAArch64Info
+        LLVMX86Info
+        LLVMPasses
+        LLVMInstrumentation
+        LLVMipo
+        LLVMLinker
+        LLVMVectorize
+        LLVMSandboxIR
+        LLVMORCObject
+        LLVMIRPrinter
+        LLVMFrontendAtomic
+        LLVMCoroutines
+        LLVMHipStdPar
+        LLVMObjCARCOpts
+        LLVMCFGuard
+        LLVMBitstreamReader
+        LLVMDisassembler
+        LLVMBitWriter
+        LLVMIRReader
+        LLVMMCDisassembler
+        LLVMInstCombine
+        LLVMFrontendOffloading
+        LLVMObjectYAML
+        LLVMAsmParser
+    )
+else()
+    # System libraries
+    pkg_check_modules(DRM REQUIRED libdrm)
+    pkg_check_modules(GBM REQUIRED gbm)
+    pkg_check_modules(GLES2 REQUIRED glesv2)
+    pkg_check_modules(EGL REQUIRED egl)
+    pkg_check_modules(XKB_COMMON REQUIRED xkbcommon)
+    pkg_check_modules(PCIACCESS REQUIRED pciaccess)
 
-    EGL         # from glvnd
-    #GLdispatch
-    GLESv2
+    target_include_directories(purist_graphics PRIVATE ${DRM_INCLUDE_DIRS})
+    target_include_directories(purist_graphics PRIVATE ${GBM_INCLUDE_DIRS})
+    target_include_directories(purist_graphics PUBLIC ${GLES2_INCLUDE_DIRS})
 
-    SPIRV-Tools
-    #$<LINK_LIBRARY:WHOLE_ARCHIVE,/home/il/projects/libpurist/third-party/prefix/lib/aarch64-linux-musl/gbm/dri_gbm.a>
-    #/home/il/projects/libpurist/third-party/prefix/lib/aarch64-linux-musl/gbm/dri_gbm.a
-    
-    -Wl,--allow-multiple-definition
-    #-Wl,-u,gbmint_get_backend
-    
-    
-    #/home/il/projects/libpurist/third-party/prefix/lib/aarch64-linux-musl/libgallium.a
-    
-    LLVMCore
-    LLVMSupport
-    LLVMAArch64Desc
-    LLVMX86Desc
-    LLVMMC
-    LLVMTargetParser
-    LLVMAArch64Utils
-    LLVMRuntimeDyld
-    LLVMObject
-    LLVMBitReader
-    LLVMTextAPI
-    LLVMBinaryFormat
-    LLVMDemangle
-    LLVMTarget
-    LLVMRemarks
-    LLVMMCJIT
-    LLVMAArch64CodeGen
-    LLVMX86CodeGen
-    LLVMCodeGen
-    LLVMAnalysis
-    LLVMTransformUtils
-    LLVMProfileData
-    LLVMGlobalISel
-    LLVMDebugInfoDWARF
-    LLVMCodeGenTypes
-    LLVMAsmPrinter
-    LLVMDebugInfoCodeView
-    LLVMDebugInfoDWARFLowLevel
-    LLVMCGData
-    LLVMMCParser
-    LLVMScalarOpts
-    LLVMSelectionDAG
-    LLVMExecutionEngine
-    LLVMAArch64Info
-    LLVMX86Info
-    LLVMPasses
-    LLVMInstrumentation
-    LLVMipo
-    LLVMFrontendOpenMP
-    LLVMLinker
-    LLVMVectorize
-    LLVMSandboxIR
-    LLVMOrcTargetProcess
-    LLVMIRPrinter
-    LLVMFrontendAtomic
-    LLVMCoroutines
-    LLVMHipStdPar
-    LLVMObjCARCOpts
-    LLVMCFGuard
-    LLVMBitstreamReader
-    LLVMAArch64Disassembler
-    LLVMX86Disassembler
-    LLVMBitWriter
-    LLVMIRReader
-    LLVMMCDisassembler
-    LLVMInstCombine
-    LLVMFrontendOffloading
-    LLVMAggressiveInstCombine
-    LLVMObjectYAML
-    LLVMAsmParser
-)
+    target_link_libraries(purist_graphics PUBLIC 
+        z
+        ${DRM_LIBRARIES}
+        ${PCIACCESS_LIBRARIES}
+        ${GBM_LIBRARIES}
+        ${EGL_LIBRARIES}
+        ${GLES2_LIBRARIES}
+        ${XKB_COMMON_LIBRARIES}
+    )
+endif()
 
 # Installing the library
 install(TARGETS purist_graphics DESTINATION lib-$<IF:$<CONFIG:Debug>,debug,release>)

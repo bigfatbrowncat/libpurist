@@ -1,7 +1,7 @@
 .cache
 .idea
 compile_commands.json
-/build-*
+/cmake-build-*
 /third-party/prefix
 /third-party/skia-world/out
 /third-party/*-build

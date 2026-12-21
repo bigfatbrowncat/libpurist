@@ -30,8 +30,10 @@ set_property(TARGET purist_platform PROPERTY POSITION_INDEPENDENT_CODE ON)
 #target_include_directories(purist_graphics PUBLIC ${purist_third_party}/evdevw/include)
 target_include_directories(purist_platform PUBLIC ${purist_platform_SOURCE_DIR}/include)
 
-target_link_directories(purist_platform PUBLIC ${purist_third_party}/prefix/lib/${CMAKE_SYSTEM_PROCESSOR}-linux-musl)
-target_link_directories(purist_platform PUBLIC ${purist_third_party}/prefix/lib)
+if(purist_prefix)
+    target_link_directories(purist_platform PUBLIC ${purist_prefix}/lib/${CMAKE_SYSTEM_PROCESSOR}-linux-musl)
+    target_link_directories(purist_platform PUBLIC ${purist_prefix}/lib)
+endif()
 
 target_link_libraries(purist_platform PUBLIC 
 )

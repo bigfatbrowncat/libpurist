@@ -18,41 +18,33 @@ target_compile_features(purist_graphics_skia PUBLIC cxx_std_17)
 set_property(TARGET purist_graphics_skia PROPERTY POSITION_INDEPENDENT_CODE ON)
 target_include_directories(purist_graphics_skia PUBLIC ${purist_graphics_skia_SOURCE_DIR}/include)
 
-target_include_directories(purist_graphics_skia PUBLIC ${purist_third_party}/prefix/include/skia)
-target_include_directories(purist_graphics_skia PUBLIC ${purist_third_party}/prefix/include/skia/icu/source/common)
+# Skia headers (skia-world checkout — SKIA_ROOT/SKIA_LINK_LIBS are set up by
+# the root CMakeLists' skia-world section):
+#   ${SKIA_ROOT}                Skia headers include each other as "include/..."
+#                               and the sources use <include/core/...> and
+#                               <modules/skparagraph/...>
+#   ${SKIA_ROOT}/include        Skia public headers (<gpu/...>, <core/...>)
+#   ${SKIA_ROOT}/include/core   flat public headers (<SkSurface.h>, ...)
+#   .../third_party/externals   the bundled ICU, included as
+#                               <icu/source/common/unicode/...>
+target_include_directories(purist_graphics_skia PUBLIC
+    ${SKIA_ROOT}
+    ${SKIA_ROOT}/include
+    ${SKIA_ROOT}/include/core
+    ${SKIA_ROOT}/third_party/externals)
 
-target_link_directories(purist_graphics_skia PUBLIC ${purist_third_party}/prefix/lib-$<IF:$<CONFIG:Debug>,debug,release>)
-
+# The Skia static libraries (SKIA_LINK_LIBS: the whole target list from the
+# skia-world configure stage, wrapped in --start-group/--end-group on GNU ld)
+# are PUBLIC: the executables draw with the Skia API through this library.
+# z: Skia is built with skia_use_system_zlib; pthread: Skia's thread
+# primitives. (EGL/GLESv2 come from purist_graphics.)
 target_link_libraries(purist_graphics_skia PUBLIC 
     purist_graphics
-
-    skia
-#    webpmux
-#    webpdemux
-    webp
-    jpeg
-    png
-    freetype2
-    piex
-#    GLX
-#    fontconfig
-#    z
+    ${SKIA_LINK_LIBS}
+    z
     pthread
 )
 
 # Installing the library
 install(TARGETS purist_graphics_skia DESTINATION lib-$<IF:$<CONFIG:Debug>,debug,release>)
-
-# Resolving Skia files
-file (GLOB SKIA_LIBS_DEBUG ${purist_third_party}/prefix/lib-debug/*.a)
-file (GLOB SKIA_LIBS_RELEASE ${purist_third_party}/prefix/lib-release/*.a)
-file (GLOB_RECURSE SKIA_INCLUDES ${purist_third_party}/prefix/include/**/*.h)
-
-set(_files ${SKIA_LIBS_DEBUG} ${SKIA_LIBS_RELEASE} ${SKIA_INCLUDES})
-
-foreach (_file ${_files})
-    get_filename_component(_resolvedFile "${_file}" REALPATH)
-    file(RELATIVE_PATH _resolvedRelFile ${purist_third_party}/prefix ${_file})
-    get_filename_component(_resolvedDirName ${_resolvedRelFile} DIRECTORY)
-    install(FILES ${_resolvedFile} DESTINATION ${_resolvedDirName})
-endforeach()
+install(DIRECTORY include/ DESTINATION include)

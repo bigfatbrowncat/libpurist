@@ -8,24 +8,20 @@ add_executable(apc_test
     ${NotoSansFont1}
 )
 
-target_include_directories(apc_test PUBLIC ${purist_third_party}/prefix/include/skia)
-target_include_directories(apc_test PUBLIC ${purist_third_party}/prefix/include/skia/icu/source/common)
+# Skia headers: the sources include <include/core/...> and <include/ports/...>,
+# which resolve against the skia-world checkout root (SKIA_ROOT, set up by the
+# root CMakeLists' skia-world section).
+target_include_directories(apc_test PUBLIC ${SKIA_ROOT})
 
-target_link_directories(apc_test PUBLIC ${purist_third_party}/prefix/lib-$<IF:$<CONFIG:Debug>,debug,release>)
-target_link_directories(apc_test PUBLIC ${purist_third_party}/prefix/lib)
-
+# The Skia static libraries (SKIA_LINK_LIBS: the whole target list from the
+# skia-world configure stage, wrapped in --start-group/--end-group on GNU ld).
+# z: Skia is built with skia_use_system_zlib; pthread: Skia's thread
+# primitives.
 target_link_libraries(apc_test PUBLIC 
-    skia
-#    webpmux
-#    webpdemux
-    webp
-    jpeg
-    png
-    freetype2
-    piex
+    ${SKIA_LINK_LIBS}
     z
-#    GLX
-#    fontconfig
-#    z
     pthread
 )
+
+# Make sure the Skia static libraries are built before linking.
+add_dependencies(apc_test skia-world)

@@ -4,6 +4,7 @@
 #include <modules/skparagraph/include/FontCollection.h>
 #include <modules/skparagraph/include/TextStyle.h>
 #include <modules/skparagraph/include/ParagraphBuilder.h>
+#include <modules/skunicode/include/SkUnicode_icu.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace purist::graphics::skia {
@@ -36,7 +37,9 @@ void TextInput::drawIntoSurface(std::shared_ptr<Display> display, std::shared_pt
     paraStyle.setTextAlign(st::TextAlign::kCenter);
     auto fontCollection = sk_make_sp<st::FontCollection>();
     fontCollection->setDefaultFontManager(skiaOverlay->getFontMgr());
-    st::ParagraphBuilderImpl builder(paraStyle, fontCollection);
+    // This Skia version requires an explicit SkUnicode for the paragraph
+    // builder; use the ICU backend (skunicode_icu, linked via the Skia libs).
+    st::ParagraphBuilderImpl builder(paraStyle, fontCollection, SkUnicodes::ICU::Make());
 
     auto textWithSpace = text;
 

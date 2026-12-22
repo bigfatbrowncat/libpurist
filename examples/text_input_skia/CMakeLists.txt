@@ -21,4 +21,5 @@ add_dependencies(text_input_skia
     purist_platform
     purist_input
     purist_graphics_skia
+    skia-world
 )

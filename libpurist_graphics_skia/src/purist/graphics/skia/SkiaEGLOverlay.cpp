@@ -15,6 +15,8 @@
 #define GL_GLEXT_PROTOTYPES 1
 #include <GLES2/gl2.h>
 
+#include <EGL/egl.h>
+
 #include <string>
 #include <iostream>
 #include <cassert>
@@ -24,6 +26,15 @@ namespace purist::graphics::skia {
 
 GrGLGetProc SkiaEGLOverlay::s_glProc = nullptr;
 void *SkiaEGLOverlay::s_glCtx = nullptr;
+
+// Fallback get-proc for ordinary linked builds (the EGL/GLESv2 libraries
+// come in through purist_graphics): resolve every GL entry point at runtime
+// through eglGetProcAddress, which keeps the interface assembly loader-
+// independent.  The explicit setGLProc() path stays for a fully static shell
+// that dlopen's its own GL library.
+static GrGLFuncPtr eglGetProcFallback(void* /*ctx*/, const char name[]) {
+    return reinterpret_cast<GrGLFuncPtr>(eglGetProcAddress(name));
+}
 
 void SkiaEGLOverlay::setGLProc(GrGLGetProc proc, void *ctx) {
     s_glProc = proc;
@@ -49,18 +60,22 @@ bool SkiaEGLOverlay::updateBuffer(uint32_t w, uint32_t h) {
         // TODO When the context is recreated, all SkImage objects become invalid! SO SOME SIGNAL SHOULD BE PASSED TO THE CLIENT!
 
         // A fully static shell has no linked GL symbols: it dlopen's the GL
-        // library and hands us a get-proc callback.  The interface MUST be
-        // assembled from that callback -- GrGLMakeAssembledGLESInterface does
-        // pure runtime lookups and creates NO link-time references to gl*
-        // entry points.  We must never call GrGLInterfaces::MakeEGL(): that
-        // object takes the address of every gl* entry point, producing hard
-        // link-time references a fully static shell cannot satisfy.
-        if (s_glProc == nullptr)
-            throw std::runtime_error(
-                "SkiaEGLOverlay: no GL get-proc installed (setGLProc must be "
-                "called before the first draw)");
-        auto interface = GrGLMakeAssembledGLESInterface(s_glCtx, s_glProc);
+        // library and hands us a get-proc callback via setGLProc().  The
+        // interface MUST be assembled from a callback --
+        // GrGLMakeAssembledGLESInterface does pure runtime lookups and
+        // creates NO link-time references to gl* entry points.  We must never
+        // call GrGLInterfaces::MakeEGL(): that object takes the address of
+        // every gl* entry point, producing hard link-time references a fully
+        // static shell cannot satisfy.  Ordinary linked builds install no
+        // callback; they resolve through eglGetProcAddress instead.
+        const GrGLGetProc getProc = s_glProc != nullptr ? s_glProc
+                                                        : eglGetProcFallback;
+        auto interface = GrGLMakeAssembledGLESInterface(s_glCtx, getProc);
         sContext = GrDirectContexts::MakeGL(interface);
+        if (sContext == nullptr)
+            throw std::runtime_error(
+                "SkiaEGLOverlay: failed to create GrDirectContext from the "
+                "assembled GLES interface");
 
         // A fresh context invalidates every GL object, including the FBOs the
         // cached surfaces wrap, and the FBO ids may be recycled.  Drop them all.

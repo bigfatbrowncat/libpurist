@@ -281,9 +281,12 @@ add_subdirectory(libpurist_graphics_skia)
 add_subdirectory(examples/blinking_screen)
 add_subdirectory(examples/text_input_skia)
 
-# term_skia needs the libvterm third-party library, which is not vendored
-if(EXISTS "${purist_third_party}/libvterm")
+# term_skia needs the libvterm third-party library (clone
+# https://github.com/neovim/libvterm into third-party/libvterm)
+if(EXISTS "${purist_third_party}/libvterm/include/vterm.h")
     add_subdirectory(examples/term_skia)
 else()
-    message(STATUS "examples/term_skia skipped: third-party/libvterm not found")
+    message(STATUS
+        "examples/term_skia skipped: third-party/libvterm not found "
+        "(clone https://github.com/neovim/libvterm into it)")
 endif()

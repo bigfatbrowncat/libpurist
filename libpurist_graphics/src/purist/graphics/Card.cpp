@@ -271,7 +271,18 @@ int Card::initGL()
 		return -1;
 	}
 
-	printf("GL Extensions: \"%s\"\n", glGetString(GL_EXTENSIONS));
+	// glGetString() needs a *current* context; the one just created isn't
+	// current yet (EGLTargetSurfaceImpl::makeCurrent binds it per surface
+	// later).  Bind it surface-less just to query the driver's extensions
+	// (EGL_KHR_surfaceless_context), then unbind again.
+	if (eglMakeCurrent(glDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, glContext)) {
+		const char* glExtensions =
+		    reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+		printf("GL Extensions: \"%s\"\n", glExtensions != nullptr ? glExtensions : "(null)");
+		eglMakeCurrent(glDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	} else {
+		printf("GL Extensions: unavailable (no current context)\n");
+	}
 
 	return 0;
 }

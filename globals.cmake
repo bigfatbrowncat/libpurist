@@ -1,4 +1,6 @@
-set(CMAKE_CXX_STANDARD 17)
+# C++20: the vendored Skia (third-party/skia-world) headers require it
+# (SkSpan uses concepts/requires clauses and std::remove_cvref_t).
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Globally adding libasan for debug builds

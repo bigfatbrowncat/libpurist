@@ -14,7 +14,8 @@ add_library(purist_graphics_skia STATIC
     src/purist/graphics/skia/SkiaEGLOverlay.h
 )
 
-target_compile_features(purist_graphics_skia PUBLIC cxx_std_17)
+# The Skia headers this library publishes require C++20.
+target_compile_features(purist_graphics_skia PUBLIC cxx_std_20)
 set_property(TARGET purist_graphics_skia PROPERTY POSITION_INDEPENDENT_CODE ON)
 target_include_directories(purist_graphics_skia PUBLIC ${purist_graphics_skia_SOURCE_DIR}/include)
 

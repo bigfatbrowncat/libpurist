@@ -46,8 +46,8 @@ private:
 
 	// When non-null, the GL interface is assembled from this get-proc
 	// callback against s_glCtx (used by a fully static shell that dlopen's
-	// the GL library and has no linked GL symbols).  When null, the default
-	// GrGLInterfaces::MakeEGL() is used.
+	// the GL library and has no linked GL symbols).  When null, entry points
+	// are resolved at runtime through eglGetProcAddress.
 	static GrGLGetProc s_glProc;
 	static void *s_glCtx;
 
@@ -55,9 +55,10 @@ public:
 	SkiaEGLOverlay() = default;
 	~SkiaEGLOverlay();
 
-	// Install a get-proc callback + user-data (the dlopen handle) to use in
-	// place of the default EGL interface.  Must be called before the first
-	// draw.
+	// Install a get-proc callback + user-data (the dlopen handle) used to
+	// assemble the GL interface.  Optional: without it, entry points are
+	// resolved through eglGetProcAddress.  Must be called before the first
+	// draw if used.
 	static void setGLProc(GrGLGetProc proc, void *ctx);
 
 	const sk_sp<SkSurface> getSkiaSurface() const override;

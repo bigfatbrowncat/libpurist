@@ -10,7 +10,7 @@
 #include <unistd.h>
 
 // C headers
-#include <cstring.h>
+#include <cstring>
 
 // C++ std headers
 #include <stdexcept>

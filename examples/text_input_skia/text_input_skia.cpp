@@ -75,7 +75,7 @@ public:
 	
 	int i = 0;
 	bool top = true;
-    std::list<std::shared_ptr<pg::Mode>>::const_iterator chooseMode(std::shared_ptr<pgs::SkiaOverlay> skiaOverlay, const std::list<std::shared_ptr<pg::Mode>>& modes) override {
+    std::shared_ptr<pg::Mode> chooseMode(std::shared_ptr<pgs::SkiaOverlay> skiaOverlay, const std::list<std::shared_ptr<pg::Mode>>& modes, bool supportsCustom) override {
 		
 		//i = (i + 1) % 5;
 
@@ -83,14 +83,14 @@ public:
 		
 		// Looking for the highest resolution at 30 fps
 		
-		std::list<std::shared_ptr<pg::Mode>>::const_iterator res = modes.begin();
+		std::shared_ptr<pg::Mode> res = modes.front();
 
 		int index = 0;
 		for(auto mode = modes.begin(); mode != modes.end(); mode++) {
 			//std::cout << "Mode " << index << ": " << (*mode)->getWidth() << "x" << (*mode)->getHeight() << "@" << (*mode)->getFreq() << std::endl;
 			index++;
-			if ((*mode)->getFreq() == 30 && (*mode)->getWidth() > (*res)->getWidth()) {
-				res = mode;
+			if ((*mode)->getFreq() == 30 && (*mode)->getWidth() > res->getWidth()) {
+				res = *mode;
 			}
 		}
 
@@ -189,16 +189,17 @@ public:
 int main(int argc, char **argv)
 {
 	try {
-		pg::GraphicsBackend backend = pg::GraphicsBackend::GLES2;
-
+		// The display platform and the graphics backend are contained in the
+		// Platform object, chosen at build time (see the build-time selection
+		// in libpurist_platform/CMakeLists.txt).
 		auto purist = std::make_shared<p::Platform>();
 		
 		auto contents = std::make_shared<ColoredScreenDisplayContents>(purist);
-		auto contents_handler_for_skia = std::make_shared<pgs::DisplayContentsHandlerForSkia>(contents, backend);
+		auto contents_handler_for_skia = std::make_shared<pgs::DisplayContentsHandlerForSkia>(contents, purist->getGraphicsBackend());
 		
         purist->run({ 
 			pi::createInputProvider(contents),
-			pg::createVisualProvider(contents_handler_for_skia, backend)
+			pg::createVisualProvider(contents_handler_for_skia, purist->getGraphicsBackend(), purist->getDisplayPlatform())
 		});
 		//purist->run(contents_handler_for_skia, contents);
 

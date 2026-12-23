@@ -18,9 +18,28 @@ class SkiaDisplayContentsHandler {
 public:
     virtual ~SkiaDisplayContentsHandler() = default;
 
-    virtual std::list<std::shared_ptr<Mode>>::const_iterator chooseMode(
+    /*
+        The user implementation should return the graphics mode to use.
+
+        supportsCustom == false (the BareKMSDRM platform): the modes list
+        contains all the modes supported by the display and the returned
+        mode must be one of them. The standard implementation returns the
+        first mode in the list (the highest resolution / refreshing rate).
+
+        supportsCustom == true (the Window* platforms): the modes list
+        contains exactly one mode — the current window size. The user
+        implementation either returns that very mode or creates a new Mode
+        with the desired width and height; in the latter case the window is
+        resized by the application.
+    */
+    virtual std::shared_ptr<purist::graphics::Mode> chooseMode(
         std::shared_ptr<SkiaOverlay> skiaOverlay,
-        const std::list<std::shared_ptr<Mode>>& modes) { return modes.begin(); }
+        const std::list<std::shared_ptr<purist::graphics::Mode>>& modes, bool supportsCustom) {
+        if (modes.empty()) {
+            throw std::logic_error("chooseMode: the modes list is empty");
+        }
+        return modes.front();
+    }
 
     virtual DisplayOrientation chooseOrientation(
         std::shared_ptr<purist::graphics::Display> display,
@@ -44,7 +63,7 @@ public:
     std::shared_ptr<SkiaOverlay> getSkiaOverlay() const;
 
     void drawIntoBuffer(std::shared_ptr<Display> display, std::shared_ptr<TargetSurface> target) override;
-    std::list<std::shared_ptr<Mode>>::const_iterator chooseMode(const std::list<std::shared_ptr<Mode>>& modes) override;
+    std::shared_ptr<Mode> chooseMode(const std::list<std::shared_ptr<Mode>>& modes, bool supportsCustom) override;
 
 };
 

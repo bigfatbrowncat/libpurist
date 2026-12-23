@@ -20,19 +20,19 @@ private:
     bool added = false;
     const Card& card;
 
-    static std::shared_ptr<TargetSurfaceBackface> target_for(bool opengl, const Card& card);
+    static std::shared_ptr<TargetSurfaceBackface> target_for(GraphicsBackend backend, const Card& card);
     const std::shared_ptr<TargetSurfaceBackface> target;
-    const bool enableOpenGL;
+    const GraphicsBackend backend;
     
 public:
 	const uint32_t framebuffer_id = 0;
 
-    FrameBufferImpl(const Card& card, bool opengl);
+    FrameBufferImpl(const Card& card, GraphicsBackend backend);
     void createAndAdd(int width, int height);
 
     std::shared_ptr<TargetSurface> getTarget() const override { return target; }
     std::shared_ptr<TargetSurfaceBackface> getTargetBackface() const { return target; }
-    bool isOpenGLEnabled() const override { return enableOpenGL; }
+    GraphicsBackend getBackend() const override { return backend; }
 
     void removeAndDestroy();
     virtual ~FrameBufferImpl();

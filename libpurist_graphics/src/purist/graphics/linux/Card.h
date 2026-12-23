@@ -2,6 +2,7 @@
 
 #include "purist/exceptions.h"
 #include <purist/Platform.h>
+#include <purist/graphics/DisplayBackend.h>
 #include <purist/graphics/DisplayContentsHandler.h>
 
 #include <memory>
@@ -11,21 +12,21 @@
 #include <filesystem>
 
 #include <gbm.h>
-#include <poll.h>
-
-#define GL_GLEXT_PROTOTYPES 1
-#include <GLES2/gl2.h>
-#include <GLES2/gl2ext.h>
-#include <EGL/egl.h>
-#include <EGL/eglext.h>
 
 namespace fs = std::filesystem;
 
 namespace purist::graphics {
 
 class Displays;
+class EGLRenderContext;
 
-class Card : public DeviceClassProvider {
+/*
+ * The BareKMSDRM display backend (Linux): a DRM/KMS card (with GBM and,
+ * optionally, EGL/GLES2 rendering through the EGLRenderContext). Every
+ * display is a fullscreen framebuffer that the card modesets and
+ * page-flips itself.
+ */
+class Card : public DisplayBackend {
 private:
     // Forbidding object copying
     Card(const Card& other) = delete;
@@ -33,37 +34,38 @@ private:
 
     gbm_device *gbmDevice = nullptr;
     std::shared_ptr<Displays> displays;
+    std::shared_ptr<EGLRenderContext> renderContext;
     uint32_t card_poll_counter = 0;
     uint32_t redraws_between_updates = 100;
 
     int initGBM(int fd, uint32_t width, uint32_t height);
-    int initGL();
 
 
 public:
-    static std::unique_ptr<Card> probeCard(std::shared_ptr<DisplayContentsHandler> contents, bool enableOpenGL);
+    static std::unique_ptr<Card> probeCard(std::shared_ptr<DisplayContentsHandler> contents, GraphicsBackend backend);
 
-    EGLDisplay glDisplay = EGL_NO_DISPLAY;
-    EGLConfig glConfig;
-    EGLContext glContext = EGL_NO_CONTEXT;
-    
     const int fd;
-    const bool enableOpenGL = true;
+    const GraphicsBackend backend;
     const fs::path node;
 
-    Card(const fs::path& node, bool enableOpenGL);
+    Card(const fs::path& node, GraphicsBackend backend);
     void initialize(std::shared_ptr<DisplayContentsHandler> factory);
 
     virtual ~Card();
 
     //void runDrawingLoop();
-    void processFd(std::vector<pollfd>::iterator& fds_iter) override;
+    void processFd(std::vector<EventHandle>::iterator& fds_iter) override;
+
+    DisplayPlatform getPlatform() const override { return DisplayPlatform::BareKMSDRM; }
+    GraphicsBackend getBackend() const override { return backend; }
+    std::vector<std::shared_ptr<Display>> getDisplays() const override;
 
     gbm_device* getGBMDevice() const { return gbmDevice; }
+    std::shared_ptr<EGLRenderContext> getRenderContext() const { return renderContext; }
 
-    std::vector<pollfd> getFds() override { 
+    std::vector<EventHandle> getEventHandles() override { 
         return {
-            pollfd {
+            EventHandle {
                 .fd = this->fd,
                 .events = POLLIN,
                 .revents = 0

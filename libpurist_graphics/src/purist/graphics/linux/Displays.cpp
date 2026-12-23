@@ -24,7 +24,7 @@ void Displays::addNewlyConnectedToDrawingLoop() {
 Displays::iterator Displays::findDisplayOnConnector(uint32_t connector_id) {
 	// Looking for the display on this connector
 	for (auto iter = this->begin(); iter != this->end(); iter++) {
-		if (iter->get()->getConnectorId() == connector_id) {
+		if (iter->get()->getNativeId() == connector_id) {
 			return iter;
 		}
 	}
@@ -116,7 +116,7 @@ int Displays::updateHardwareConfiguration()
 				display = *display_iter;
 			} else {
 				// create a new display
-				display = std::make_shared<DisplayImpl>(card, *this, cid, opengl);
+				display = std::make_shared<DisplayImpl>(card, *this, cid, backend);
 				display->setContentsHandler(displayContents);
 				new_display_connected = true;
 			}
@@ -165,6 +165,14 @@ void Displays::clear() {
 
 void Displays::setDisplayContents(std::shared_ptr<DisplayContentsHandler> contents) {
 	this->displayContents = contents;
+}
+
+std::vector<std::shared_ptr<Display>> Displays::getDisplays() const {
+	std::vector<std::shared_ptr<Display>> displays;
+	for (auto& display_impl : *this) {
+		displays.push_back(display_impl);
+	}
+	return displays;
 }
 
 

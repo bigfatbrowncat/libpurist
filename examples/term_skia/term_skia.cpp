@@ -75,7 +75,7 @@ public:
         subprocess = nullptr;
     }
     
-    std::list<std::shared_ptr<pg::Mode>>::const_iterator chooseMode(std::shared_ptr<pgs::SkiaOverlay> skiaOverlay, const std::list<std::shared_ptr<pg::Mode>>& modes) override {
+    std::shared_ptr<pg::Mode> chooseMode(std::shared_ptr<pgs::SkiaOverlay> skiaOverlay, const std::list<std::shared_ptr<pg::Mode>>& modes, bool supportsCustom) override {
 
         if (skiaOverlay->getFontMgr() == nullptr) {
             skiaOverlay->createFontMgr({
@@ -98,19 +98,19 @@ public:
         // }
         // return modes.begin();
 
-        std::list<std::shared_ptr<pg::Mode>>::const_iterator res = modes.begin();
+        std::shared_ptr<pg::Mode> res = modes.front();
 
         int max_width = 0;
 		for(auto mode = modes.begin(); mode != modes.end(); mode++) {
 			if ((*mode)->getFreq() == FPS && (*mode)->getWidth() < 4000) {
                 if (max_width < (*mode)->getWidth()) {
-                    res = mode;
+                    res = *mode;
                     max_width = (*mode)->getWidth();
                 }
 			}
 		}
 
-        FPS = (*res)->getFreq();
+        FPS = res->getFreq();
 
         return res;
     }
@@ -191,18 +191,19 @@ int main(int argc, char **argv)
             }
         }
 
-        pg::GraphicsBackend backend = pg::GraphicsBackend::GLES2;
-
+        // The display platform and the graphics backend are contained in the
+        // Platform object, chosen at build time (see the build-time selection
+        // in libpurist_platform/CMakeLists.txt).
         auto purist = std::make_shared<p::Platform>();
 
         auto contents = std::make_shared<TermDisplayContents>(purist, rows, cols);
-        auto contents_handler_for_skia = std::make_shared<pgs::DisplayContentsHandlerForSkia>(contents, backend);
+        auto contents_handler_for_skia = std::make_shared<pgs::DisplayContentsHandlerForSkia>(contents, purist->getGraphicsBackend());
 
         //purist->run(contents_handler_for_skia, contents);
 
         purist->run({ 
 			pi::createInputProvider(contents),
-			pg::createVisualProvider(contents_handler_for_skia, backend)
+			pg::createVisualProvider(contents_handler_for_skia, purist->getGraphicsBackend(), purist->getDisplayPlatform())
 		});
 
         return 0;

@@ -2,7 +2,8 @@ project(purist_graphics)
 
 add_library(purist_graphics STATIC
     # Public includes
-    include/purist/graphics/Backend.h
+    # (Backend.h and DisplayPlatform.h live in libpurist_platform: they are
+    # held by the Platform object, which libpurist_graphics builds upon.)
     include/purist/graphics/Display.h
     include/purist/graphics/DisplayBackend.h
     include/purist/graphics/DisplayContentsHandler.h
@@ -43,6 +44,8 @@ else()
         src/purist/graphics/linux/EGLRenderContext.h
         src/purist/graphics/linux/EGLTargetSurfaceImpl.cpp
         src/purist/graphics/linux/EGLTargetSurfaceImpl.h
+        src/purist/graphics/linux/GTK4DisplayBackend.cpp
+        src/purist/graphics/linux/GTK4DisplayBackend.h
         src/purist/graphics/linux/DumbBufferMapping.cpp
         src/purist/graphics/linux/DumbBufferMapping.h
         src/purist/graphics/linux/FrameBufferImpl.cpp

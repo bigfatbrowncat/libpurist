@@ -24,12 +24,13 @@
 #include "Card.h"
 #include "Displays.h"
 #include "DisplayImpl.h"
+#include "EGLRenderContext.h"
 #include "ModeResources.h"
 #include <purist/exceptions.h>
-#include <EGL/egl.h>
 #include <cassert>
 #include <cstring>
 #include <memory>
+#include <stdexcept>
 #include <unistd.h>
 #include <fcntl.h>
 
@@ -41,7 +42,7 @@
 
 namespace purist::graphics {
 
-std::unique_ptr<graphics::Card> Card::probeCard(std::shared_ptr<graphics::DisplayContentsHandler> contents, bool enableOpenGL) {
+std::unique_ptr<graphics::Card> Card::probeCard(std::shared_ptr<graphics::DisplayContentsHandler> contents, GraphicsBackend backend) {
     // Probing dri cards
     std::unique_ptr<graphics::Card> card;
     fs::path dri_path = "/dev/dri";
@@ -50,7 +51,7 @@ std::unique_ptr<graphics::Card> Card::probeCard(std::shared_ptr<graphics::Displa
         card_path = entry.path();
         if (card_path.find(std::string(dri_path / "card")) == 0) {
             try {
-                card = std::make_unique<graphics::Card>(card_path, enableOpenGL);
+                card = std::make_unique<graphics::Card>(card_path, backend);
                 card->initialize(contents);
             } catch (const errcode_exception& ex) {
                 if (ex.errcode == EOPNOTSUPP) {
@@ -71,9 +72,9 @@ std::unique_ptr<graphics::Card> Card::probeCard(std::shared_ptr<graphics::Displa
     return card;
 }
 
-Card::Card(const fs::path& node, bool enableOpenGL) 
-	: displays(std::make_shared<Displays>(*this, enableOpenGL)), 
-	  fd(-1), enableOpenGL(enableOpenGL), node(node) { }
+Card::Card(const fs::path& node, GraphicsBackend backend) 
+	: displays(std::make_shared<Displays>(*this, backend)), 
+	  fd(-1), backend(backend), node(node) { }
 
 
 void Card::initialize(std::shared_ptr<DisplayContentsHandler> contents)
@@ -97,7 +98,7 @@ void Card::initialize(std::shared_ptr<DisplayContentsHandler> contents)
 	ModeResources resProbe(*this);
 
 	// Initializing GBM
-	if (enableOpenGL) {
+	if (backend == GraphicsBackend::GLES2) {
 		gbmDevice = gbm_create_device(fd);
 		if (gbmDevice == nullptr) {
 			throw errcode_exception(-errno, "drm device '" + std::string(node) + "' does not support libgbm");
@@ -110,8 +111,9 @@ void Card::initialize(std::shared_ptr<DisplayContentsHandler> contents)
 		}
 	}
 
-	if (enableOpenGL) {
-		initGL();
+	if (backend == GraphicsBackend::GLES2) {
+		renderContext = std::make_shared<EGLRenderContext>();
+		renderContext->init(gbmDevice);
 	}
 
 	displays->setDisplayContents(contents);
@@ -128,164 +130,6 @@ void Card::initialize(std::shared_ptr<DisplayContentsHandler> contents)
 
 
 
-static int match_config_to_visual(EGLDisplay egl_display, EGLint visual_id,
-                                  const std::vector<EGLConfig>& configs, int count) {
-
-  EGLint id;
-  for (int i = 0; i < count; ++i) {
-    if (!eglGetConfigAttrib(egl_display, configs[i], EGL_NATIVE_VISUAL_ID, &id))
-      continue;
-    if (id == visual_id)
-      return i;
-  }
-  return -1;
-}
-
-static void EGLAPIENTRY DebugMessageCallback(EGLenum error,
-                                         const char *command,
-                                         EGLint messageType,
-                                         EGLLabelKHR threadLabel,
-                                         EGLLabelKHR objectLabel,
-                                         const char *message)
-{
-	if (messageType == EGL_DEBUG_MSG_CRITICAL_KHR || 
-		messageType == EGL_DEBUG_MSG_ERROR_KHR) {
-
-		std::cout << "EGL Debug Message:" << std::endl;
-		std::cout << "  command: " << std::hex << command << std::endl;
-		std::cout << "  messageType: " << std::hex << messageType << std::endl;
-		std::cout << "  threadLabel: " << std::hex << threadLabel << std::endl;
-		std::cout << "  objectLabel: " << std::hex << objectLabel << std::endl;
-		std::cout << "  Message: " << message << std::endl;
-	}
-}
-
-// Function to set up the EGL KHR debug extension
-void SetupEGLDebug(EGLDisplay display)
-{
-    // 1. Get the function pointer for eglDebugMessageControlKHR
-    PFNEGLDEBUGMESSAGECONTROLKHRPROC eglDebugMessageControlKHR =
-        (PFNEGLDEBUGMESSAGECONTROLKHRPROC)eglGetProcAddress("eglDebugMessageControlKHR");
-
-    if (!eglDebugMessageControlKHR) {
-        std::cerr << "EGL_KHR_debug extension not available or function pointer not found." << std::endl;
-        return;
-    }
-
-    // 2. Define the attributes for message control
-    // Here we enable all message types (EGL_DEBUG_MSG_CRITICAL_KHR, EGL_DEBUG_MSG_ERROR_KHR,
-    // EGL_DEBUG_MSG_WARNING_KHR, EGL_DEBUG_MSG_INFO_KHR).
-    // An empty attribute list (EGL_NONE) enables all messages if the filter is set to true.
-    EGLAttrib attributes[] = {
-        EGL_DEBUG_MSG_CRITICAL_KHR, EGL_TRUE,
-        EGL_DEBUG_MSG_ERROR_KHR,    EGL_FALSE,
-        EGL_DEBUG_MSG_WARN_KHR,     EGL_FALSE,
-        EGL_DEBUG_MSG_INFO_KHR,     EGL_FALSE,
-        EGL_NONE
-    };
-
-    // 3. Register the callback function and set the message control attributes
-    EGLint result = eglDebugMessageControlKHR(
-        (EGLDEBUGPROCKHR)&DebugMessageCallback,
-        attributes // Pass the filter attributes
-    );
-
-    if (result != EGL_SUCCESS) {
-        std::cerr << "Failed to set EGL debug message control: " << std::hex << eglGetError() << std::endl;
-    } else {
-        std::cout << "EGL debug callback successfully set." << std::endl;
-    }
-}
-
-int Card::initGL()
-{
-	EGLint config_attribs[] = {
-		EGL_SURFACE_TYPE,     EGL_WINDOW_BIT,
-        EGL_RED_SIZE,         8,
-		EGL_GREEN_SIZE,       8,
-		EGL_BLUE_SIZE,        8,
-        EGL_ALPHA_SIZE,       0,
-        EGL_RENDERABLE_TYPE,  EGL_OPENGL_ES2_BIT,
-        EGL_NONE
-	};
-
-	EGLint context_attribs[] = {
-		EGL_CONTEXT_CLIENT_VERSION, 	2,
-		EGL_NONE
-	};
-
-	EGLint major, minor;
-
-	SetupEGLDebug(nullptr);
-
-	if (!eglBindAPI(EGL_OPENGL_ES_API)) {
-		printf("failed to bind api EGL_OPENGL_ES_API\n");
-		return -1;
-	}
-
-
-	PFNEGLGETPLATFORMDISPLAYEXTPROC eglGetPlatformDisplayEXT = NULL;
-	eglGetPlatformDisplayEXT =
-		(PFNEGLGETPLATFORMDISPLAYEXTPROC) eglGetProcAddress("eglGetPlatformDisplayEXT");
-	assert(eglGetPlatformDisplayEXT != NULL);
-
-	glDisplay = eglGetPlatformDisplayEXT(EGL_PLATFORM_GBM_KHR, gbmDevice, NULL);
-	if (glDisplay == EGL_NO_DISPLAY) {
-		printf("eglGetPlatformDisplayEXT() failed\n");
-		return -1;
-	}
-
-	SetupEGLDebug(glDisplay);
-
-	if (!eglInitialize(glDisplay, &major, &minor)) {
-		printf("eglInitialize() failed\n");
-		return -1;
-	}
-
-	printf("EGL Display %p initialized with with EGL version %d.%d\n", glDisplay, major, minor);
-
-	printf("EGL Version \"%s\"\n", eglQueryString(glDisplay, EGL_VERSION));
-	printf("EGL Vendor \"%s\"\n", eglQueryString(glDisplay, EGL_VENDOR));
-	printf("EGL Extensions \"%s\"\n", eglQueryString(glDisplay, EGL_EXTENSIONS));
-
-
-	EGLint count = 0;
-	eglGetConfigs(glDisplay, NULL, 0, &count);
-	std::vector<EGLConfig> configs(count);
-	eglGetConfigs(glDisplay, configs.data(), configs.size(), &count);
-	assert(count == (EGLint)configs.size());
-
-	EGLint num_config;
-	if (!eglChooseConfig(glDisplay, config_attribs, configs.data(), count, &num_config)) {
-		printf("failed to choose config: %d\n", num_config);
-		return -1;
-	}
-
-	auto config_index = match_config_to_visual(glDisplay, GBM_FORMAT_XRGB8888, configs, num_config);
-
-	glConfig = configs[config_index];
-
-	glContext = eglCreateContext(glDisplay, glConfig, EGL_NO_CONTEXT, context_attribs);
-	if (glContext == EGL_NO_CONTEXT) {
-		printf("failed to create context\n");
-		return -1;
-	}
-
-	// glGetString() needs a *current* context; the one just created isn't
-	// current yet (EGLTargetSurfaceImpl::makeCurrent binds it per surface
-	// later).  Bind it surface-less just to query the driver's extensions
-	// (EGL_KHR_surfaceless_context), then unbind again.
-	if (eglMakeCurrent(glDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, glContext)) {
-		const char* glExtensions =
-		    reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
-		printf("GL Extensions: \"%s\"\n", glExtensions != nullptr ? glExtensions : "(null)");
-		eglMakeCurrent(glDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-	} else {
-		printf("GL Extensions: unavailable (no current context)\n");
-	}
-
-	return 0;
-}
 
 /*
  * modeset_cleanup() stays mostly the same. However, before resetting a CRTC to
@@ -302,26 +146,10 @@ int Card::initGL()
 Card::~Card() {
 	displays = nullptr;
 
-	if (eglGetCurrentContext() == glContext) {
-		// This will ensure that the context is immediately deleted.
-		eglMakeCurrent(glDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-	}
-
-	if (EGL_NO_CONTEXT != glContext) {
-		auto res = eglDestroyContext(glDisplay, glContext);
-		if (res != GL_TRUE) {
-			std::cout << "eglDestroyContext() returns " << res << std::endl;
-		}
-		glContext = EGL_NO_CONTEXT;
-	}
-
-	if (EGL_NO_DISPLAY != glDisplay) {
-		auto res = eglTerminate(glDisplay);
-		if (res != GL_TRUE) {
-			std::cout << "eglTerminate() returns " << res << std::endl;
-		}
-		glDisplay = EGL_NO_DISPLAY;
-	}
+	// Destroying the EGL display/config/context (the EGLRenderContext
+	// destructor does the EGL teardown, like the old inline code did).
+	// This must happen before the GBM device and the card fd are destroyed.
+	renderContext = nullptr;
 
 	if (gbmDevice != nullptr) {
 		gbm_device_destroy(gbmDevice);
@@ -388,7 +216,7 @@ Card::~Card() {
  * (you need to press RETURN after each keyboard input to make this work).
  */
 
-void Card::processFd(std::vector<pollfd>::iterator& fds_iter)
+void Card::processFd(std::vector<EventHandle>::iterator& fds_iter)
 {
 	drmEventContext ev;
 
@@ -524,8 +352,25 @@ void Card::updateHardware() {
 	card_poll_counter ++;
 }
 
-std::shared_ptr<DeviceClassProvider> createGPUProvider(std::shared_ptr<DisplayContentsHandler> displayContentsHandler, bool enableOpenGL) {
-	return Card::probeCard(displayContentsHandler, enableOpenGL);
+std::vector<std::shared_ptr<Display>> Card::getDisplays() const {
+	return displays->getDisplays();
+}
+
+std::shared_ptr<DeviceClassProvider> createVisualProvider(std::shared_ptr<DisplayContentsHandler> displayContentsHandler, GraphicsBackend backend, DisplayPlatform platform) {
+	if (platform == DisplayPlatform::WindowWin32 || platform == DisplayPlatform::WindowCocoa) {
+		// The WindowWin32 display platform isn't implemented on Linux yet; the WindowCocoa display platform isn't implemented on Linux yet.
+		throw std::logic_error("The WindowWin32 and WindowCocoa display platforms aren't implemented on Linux yet");
+	}
+	if (platform == DisplayPlatform::WindowGTK4) {
+		// The WindowGTK4 display backend isn't implemented yet.
+		throw std::logic_error("The WindowGTK4 display backend isn't implemented yet");
+	}
+	// BareKMSDRM:
+	if (backend != GraphicsBackend::Raster && backend != GraphicsBackend::GLES2) {
+		// D3D11 isn't implemented on Linux yet; Metal isn't implemented on Linux yet.
+		throw std::logic_error("D3D11 and Metal graphics backends aren't implemented on Linux yet");
+	}
+	return Card::probeCard(displayContentsHandler, backend);
 }
 
 }

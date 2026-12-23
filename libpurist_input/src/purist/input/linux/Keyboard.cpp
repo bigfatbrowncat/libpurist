@@ -128,20 +128,20 @@ std::string to_utf8(const std::u32string &s)
 }
 
 static void
-print_keycode(struct xkb_keymap *keymap, const char* prefix,
-              xkb_keycode_t keycode, const char *suffix) {
-    const char *keyname = xkb_keymap_key_get_name(keymap, keycode);
+print_rawcode(struct xkb_keymap *keymap, const char* prefix,
+              xkb_keycode_t rawCode, const char *suffix) {
+    const char *keyname = xkb_keymap_key_get_name(keymap, rawCode);
     if (keyname) {
         printf("%s%-4s%s", prefix, keyname, suffix);
     } else {
-        printf("%s%-4d%s", prefix, keycode, suffix);
+        printf("%s%-4d%s", prefix, rawCode, suffix);
     }
 }
 
-void Keyboard::tools_print_keycode_state(const char *prefix,
+void Keyboard::tools_print_rawcode_state(const char *prefix,
                           struct xkb_state *state,
                           struct xkb_compose_state *compose_state,
-                          xkb_keycode_t keycode,
+                          xkb_keycode_t rawCode,
                           enum xkb_consumed_mode consumed_mode)
 {
     struct xkb_keymap *keymap;
@@ -159,7 +159,7 @@ void Keyboard::tools_print_keycode_state(const char *prefix,
 
     keymap = xkb_state_get_keymap(state);
 
-    nsyms = xkb_state_key_get_syms(state, keycode, &syms);
+    nsyms = xkb_state_key_get_syms(state, rawCode, &syms);
 
     if (nsyms <= 0)
         return;
@@ -177,18 +177,18 @@ void Keyboard::tools_print_keycode_state(const char *prefix,
         nsyms = 1;
     }
     else if (nsyms == 1) {
-        sym = xkb_state_key_get_one_sym(state, keycode);
+        sym = xkb_state_key_get_one_sym(state, rawCode);
         syms = &sym;
     }
 
     if (prefix)
         printf("%s", prefix);
 
-    print_keycode(keymap, "keycode [ ", keycode, " ] ");
+    print_rawcode(keymap, "keycode [ ", rawCode, " ] ");
 
 #ifdef ENABLE_PRIVATE_APIS
     if (fields & PRINT_MODMAPS) {
-        print_key_modmaps(keymap, keycode);
+        print_key_modmaps(keymap, rawCode);
     }
 #endif
 
@@ -199,21 +199,21 @@ void Keyboard::tools_print_keycode_state(const char *prefix,
     }
     printf("] ");
 
-    layout = xkb_state_key_get_layout(state, keycode);
+    layout = xkb_state_key_get_layout(state, rawCode);
     if (/*fields & PRINT_LAYOUT*/true) {
         printf("layout [ %s (%d) ] ",
                xkb_keymap_layout_get_name(keymap, layout), layout);
     }
 
     printf("level [ %d ] ",
-           xkb_state_key_get_level(state, keycode, layout));
+           xkb_state_key_get_level(state, rawCode, layout));
 
     printf("mods [ ");
     for (xkb_mod_index_t mod = 0; mod < xkb_keymap_num_mods(keymap); mod++) {
         if (xkb_state_mod_index_is_active(state, mod,
                                           XKB_STATE_MODS_EFFECTIVE) <= 0)
             continue;
-        if (xkb_state_mod_index_is_consumed2(state, keycode, mod,
+        if (xkb_state_mod_index_is_consumed2(state, rawCode, mod,
                                              consumed_mode))
             printf("-%s ", xkb_keymap_mod_get_name(keymap, mod));
         else
@@ -233,7 +233,7 @@ void Keyboard::tools_print_keycode_state(const char *prefix,
         if (status == XKB_COMPOSE_COMPOSED) {
             xkb_compose_state_get_utf8(compose_state, s, sizeof(s));
         } else {
-            xkb_state_key_get_utf8(state, keycode, s, sizeof(s));
+            xkb_state_key_get_utf8(state, rawCode, s, sizeof(s));
         }
 
         if (*s != 0 && keyboardHandler != nullptr) {
@@ -243,7 +243,7 @@ void Keyboard::tools_print_keycode_state(const char *prefix,
             if (charCode > 0x1F /* no Ctrl+Letter */ && 
                 charCode != 0x7F /* no DEL */) {
 
-                Modifiers mods = modifiersFromKeymap(keymap, state, keycode, consumed_mode);
+                Modifiers mods = modifiersFromKeymap(keymap, state, rawCode, consumed_mode);
                 Leds leds = ledsFromKeymap(keymap, state);
 
                 keyboardHandler->onCharacter(*this, charCode, mods, leds);
@@ -296,7 +296,7 @@ void Keyboard::tools_print_state_changes(enum xkb_state_component changed)
 void Keyboard::process_event(uint16_t type, uint16_t code, int32_t value, bool with_compose)
 {
    
-    xkb_keycode_t keycode;
+    xkb_keycode_t rawCode;
     struct xkb_keymap *keymap;
     enum xkb_state_component changed;
     enum xkb_compose_status status;
@@ -304,22 +304,22 @@ void Keyboard::process_event(uint16_t type, uint16_t code, int32_t value, bool w
     if (type != EV_KEY)
         return;
 
-    keycode = evdev_offset + code;
+    rawCode = evdev_offset + code;
     keymap = xkb_state_get_keymap(this->state);
 
     // Processing the key in sequence
 
-    if (value == KEY_STATE_REPEAT && !xkb_keymap_key_repeats(keymap, keycode))
+    if (value == KEY_STATE_REPEAT && !xkb_keymap_key_repeats(keymap, rawCode))
         return;
     
-    xkb_keysym_t keysym = xkb_state_key_get_one_sym(this->state, keycode);
+    xkb_keysym_t layoutCode = xkb_state_key_get_one_sym(this->state, rawCode);
     if (with_compose && value != KEY_STATE_RELEASE) {
-        xkb_compose_state_feed(this->compose_state, keysym);
+        xkb_compose_state_feed(this->compose_state, layoutCode);
     }
 
     if (value != KEY_STATE_RELEASE) {
-        tools_print_keycode_state(
-            NULL, this->state, this->compose_state, keycode,
+        tools_print_rawcode_state(
+            NULL, this->state, this->compose_state, rawCode,
             this->consumed_mode//, print_fields
         );
     }
@@ -331,28 +331,28 @@ void Keyboard::process_event(uint16_t type, uint16_t code, int32_t value, bool w
     }
 
     if (value == KEY_STATE_RELEASE)
-        changed = xkb_state_update_key(this->state, keycode, XKB_KEY_UP);
+        changed = xkb_state_update_key(this->state, rawCode, XKB_KEY_UP);
     else
-        changed = xkb_state_update_key(this->state, keycode, XKB_KEY_DOWN);
+        changed = xkb_state_update_key(this->state, rawCode, XKB_KEY_DOWN);
 
     if (/*report_state_changes*/true)
         tools_print_state_changes(changed);
 
         
-    Modifiers mods = modifiersFromKeymap(keymap, state, keycode, consumed_mode);
+    Modifiers mods = modifiersFromKeymap(keymap, state, rawCode, consumed_mode);
     Leds leds = ledsFromKeymap(keymap, state);
 
     if (value == KEY_STATE_REPEAT) {
         if (keyboardHandler != nullptr) {
-            keyboardHandler->onKeyPress(*this, keysym, code, mods, leds, true);
+            keyboardHandler->onKeyPress(*this, layoutCode, code, mods, leds, true);
         }
     } else if (value == KEY_STATE_PRESS) {
         if (keyboardHandler != nullptr) {
-            keyboardHandler->onKeyPress(*this, keysym, code, mods, leds, false);
+            keyboardHandler->onKeyPress(*this, layoutCode, code, mods, leds, false);
         }
     } else if (value == KEY_STATE_RELEASE) {
         if (keyboardHandler != nullptr) {
-            keyboardHandler->onKeyRelease(*this, keysym, code, mods, leds);
+            keyboardHandler->onKeyRelease(*this, layoutCode, code, mods, leds);
         }
     } else {
         throw std::runtime_error("Impossible case");

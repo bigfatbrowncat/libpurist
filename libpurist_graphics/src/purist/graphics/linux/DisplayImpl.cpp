@@ -8,8 +8,10 @@
 
 #include <iterator>
 #include <memory>
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <stdexcept>
 #include <cassert>
 
 #include <iostream>
@@ -67,10 +69,24 @@ int DisplayImpl::setup(const ModeResources& res, const ModeConnector& conn) {
 	auto modes = conn.getModes();
 	std::list<std::shared_ptr<Mode>> modeBaseList(modes.begin(), modes.end());
 
-	
+	/*
+	 * Let the contents handler choose the display mode (on BareKMSDRM the
+	 * handler must return one of the display's modes, supportsCustom ==
+	 * false; see card.supportsCustomModes()). The returned mode is mapped
+	 * back to its index in modes to preserve the iterator-based selection
+	 * of the original code.
+	 */
 	std::list<std::shared_ptr<ModeModeInfo>>::iterator derivedIter = modes.begin();
 	if (this->contents != nullptr) {
-		std::advance(derivedIter, std::distance(modeBaseList.cbegin(), this->contents->chooseMode(modeBaseList)));
+		std::shared_ptr<Mode> chosen = this->contents->chooseMode(modeBaseList, card.supportsCustomModes());
+		if (chosen == nullptr) {
+			throw std::logic_error("chooseMode returned a null mode");
+		}
+		auto chosenIter = std::find(modeBaseList.begin(), modeBaseList.end(), chosen);
+		if (chosenIter == modeBaseList.end()) {
+			throw std::logic_error("chooseMode returned a mode that isn't in the modes list");
+		}
+		derivedIter = std::next(modes.begin(), std::distance(modeBaseList.begin(), chosenIter));
 	}
 	auto selected_mode = *derivedIter;
 

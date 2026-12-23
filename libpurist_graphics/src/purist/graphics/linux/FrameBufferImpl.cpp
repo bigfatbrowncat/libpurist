@@ -11,16 +11,16 @@
 
 namespace purist::graphics {
 
-std::shared_ptr<TargetSurfaceBackface> FrameBufferImpl::target_for(bool opengl, const Card& card) {
-	if (opengl) {
+std::shared_ptr<TargetSurfaceBackface> FrameBufferImpl::target_for(GraphicsBackend backend, const Card& card) {
+	if (backend == GraphicsBackend::GLES2) {
 		return std::make_shared<EGLTargetSurfaceImpl>(card);
 	} else {
 		return std::make_shared<DumbBufferTargetSurfaceImpl>(card);
 	}
 }
 
-FrameBufferImpl::FrameBufferImpl(const Card& card, bool opengl)
-	: card(card), target(target_for(opengl, card)), enableOpenGL(opengl)
+FrameBufferImpl::FrameBufferImpl(const Card& card, GraphicsBackend backend)
+	: card(card), target(target_for(backend, card)), backend(backend)
 {
 }
 
@@ -33,7 +33,7 @@ void FrameBufferImpl::createAndAdd(int width, int height) {
 
 	target->lock();
 	int ret = drmModeAddFB(card.fd, target->getWidth(), target->getHeight(), 24, 32, target->getStride(),
-			target->getHandle(), const_cast<uint32_t*>(&this->framebuffer_id));
+			target->getNativeHandle(), const_cast<uint32_t*>(&this->framebuffer_id));
 	if (ret) {
 		throw errcode_exception(-errno, std::string("cannot create framebuffer. ") + strerror(errno));
 	}

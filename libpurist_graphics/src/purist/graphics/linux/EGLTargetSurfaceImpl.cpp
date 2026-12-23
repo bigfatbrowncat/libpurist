@@ -1,5 +1,6 @@
 #include "EGLTargetSurfaceImpl.h"
 #include "Card.h"
+#include "EGLRenderContext.h"
 
 #include <purist/exceptions.h>
 
@@ -27,7 +28,7 @@ void EGLTargetSurfaceImpl::create(int width, int height) {
 		throw errcode_exception(-errno, std::string("failed to create the GBM surface. ") + strerror(errno));
 	}
 
-	glSurface = eglCreateWindowSurface(card.glDisplay, card.glConfig, gbmSurface, NULL);
+	glSurface = eglCreateWindowSurface(card.getRenderContext()->getEGLDisplay(), card.getRenderContext()->getEGLConfig(), gbmSurface, NULL);
 	if (glSurface == EGL_NO_SURFACE) {
 		throw errcode_exception(eglGetError(), std::string("failed to create EGL surface. "));
 	}
@@ -49,7 +50,7 @@ uint32_t EGLTargetSurfaceImpl::getStride() const {
 	
 }
 
-uint32_t EGLTargetSurfaceImpl::getHandle() const {
+uint32_t EGLTargetSurfaceImpl::getNativeHandle() const {
 	assert (gbmBO != nullptr);
 	return gbm_bo_get_handle(gbmBO).u32;
 	
@@ -61,7 +62,7 @@ void EGLTargetSurfaceImpl::destroy() {
 	assert(gbmSurface != nullptr);
 	assert(glSurface != EGL_NO_SURFACE);
 
-	eglDestroySurface(card.glDisplay, glSurface);
+	eglDestroySurface(card.getRenderContext()->getEGLDisplay(), glSurface);
 	gbm_surface_destroy(gbmSurface);
 	created = false;
 }
@@ -73,7 +74,7 @@ EGLTargetSurfaceImpl::~EGLTargetSurfaceImpl() {
 }
 
 void EGLTargetSurfaceImpl::makeCurrent() {
-    eglMakeCurrent(card.glDisplay, glSurface, glSurface, card.glContext);
+    eglMakeCurrent(card.getRenderContext()->getEGLDisplay(), glSurface, glSurface, card.getRenderContext()->getEGLContext());
 }
 
 void EGLTargetSurfaceImpl::lock() {
@@ -81,7 +82,7 @@ void EGLTargetSurfaceImpl::lock() {
 }
 
 void EGLTargetSurfaceImpl::swap() {
-    eglSwapBuffers(card.glDisplay, glSurface);	
+    eglSwapBuffers(card.getRenderContext()->getEGLDisplay(), glSurface);	
 }
 
 void EGLTargetSurfaceImpl::unlock() {

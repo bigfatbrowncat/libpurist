@@ -60,8 +60,8 @@ void DisplayContentsHandlerForSkia::drawIntoBuffer(std::shared_ptr<Display> disp
     }
 }
 
-std::list<std::shared_ptr<Mode>>::const_iterator DisplayContentsHandlerForSkia::chooseMode(const std::list<std::shared_ptr<Mode>>& modes) { 
-    return userContentsHandler->chooseMode(skiaOverlay, modes);
+std::shared_ptr<Mode> DisplayContentsHandlerForSkia::chooseMode(const std::list<std::shared_ptr<Mode>>& modes, bool supportsCustom) { 
+    return userContentsHandler->chooseMode(skiaOverlay, modes, supportsCustom);
 }
 
 }

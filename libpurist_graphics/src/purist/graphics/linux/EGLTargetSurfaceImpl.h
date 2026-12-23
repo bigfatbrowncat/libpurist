@@ -28,7 +28,8 @@ public:
 	uint32_t getWidth() const override;
 	uint32_t getHeight() const override;
 	uint32_t getStride() const override;
-	uint32_t getHandle() const override;
+	uint32_t getNativeHandle() const override;
+	NativeHandleType getNativeHandleType() const override { return NativeHandleType::Gem; }
 
 	EGLTargetSurfaceImpl(const Card& card);
     void create(int width, int height) override;

@@ -1,6 +1,6 @@
 #include "Keyboards.h"
 #include "Keyboard.h"
-#include <purist/input/KeyboardsProvider.h>
+#include <purist/input/InputProvider.h>
 #include <purist/exceptions.h>
 
 #include <Resource.h>
@@ -187,10 +187,10 @@ void Keyboards::updateHardware() {
     keyboards_poll_counter ++;
 }
 
-std::vector<pollfd> Keyboards::getFds() {
+std::vector<EventHandle> Keyboards::getEventHandles() {
     nfds_t nfds = this->size();
 
-    std::vector<pollfd> fds(nfds);
+    std::vector<EventHandle> fds(nfds);
 
     auto fds_iter = fds.begin();
     for (auto& kbd : *this) {
@@ -203,7 +203,7 @@ std::vector<pollfd> Keyboards::getFds() {
     return fds;
 }
 
-void Keyboards::processFd(std::vector<pollfd>::iterator& fds_iter)
+void Keyboards::processFd(std::vector<EventHandle>::iterator& fds_iter)
 {
     std::unordered_set<std::shared_ptr<Keyboard>> disconnected_keyboards;
 
@@ -237,7 +237,7 @@ void Keyboards::processFd(std::vector<pollfd>::iterator& fds_iter)
     }), this->end());
 }
 
-std::shared_ptr<DeviceClassProvider> createKeyboardsProvider(std::shared_ptr<input::KeyboardHandler> keyboardHandler) {
+std::shared_ptr<DeviceClassProvider> createInputProvider(std::shared_ptr<input::KeyboardHandler> keyboardHandler) {
     return std::make_shared<Keyboards>(keyboardHandler);
 }
 

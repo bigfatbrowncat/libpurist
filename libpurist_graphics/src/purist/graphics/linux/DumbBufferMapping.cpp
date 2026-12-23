@@ -17,7 +17,7 @@ void DumbBufferMapping::doMapping() {
 
 	/* prepare buffer for memory mapping */
 	memset(&mreq, 0, sizeof(mreq));
-	mreq.handle = dumb.getHandle();
+	mreq.handle = dumb.getNativeHandle();
 	int ret = drmIoctl(this->card.fd, DRM_IOCTL_MODE_MAP_DUMB, &mreq);
 	if (ret) {
 		throw errcode_exception(-errno, std::string("cannot map dumb buffer. ") + strerror(errno));

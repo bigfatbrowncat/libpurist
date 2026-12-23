@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <list>
+#include <vector>
 #include <xf86drmMode.h>
 
 namespace purist::graphics {
@@ -21,12 +22,12 @@ class Displays : protected std::list<std::shared_ptr<DisplayImpl>> {
 private:
     const Card& card;
     std::shared_ptr<DisplayContentsHandler> displayContents;
-    bool opengl;
+    GraphicsBackend backend;
     Displays::iterator findDisplayOnConnector(const ModeConnector& conn);
     Displays::iterator findDisplayOnConnector(uint32_t connector_id);
 
 public:
-    Displays(const Card& card, bool opengl) : card(card), opengl(opengl) { }
+    Displays(const Card& card, GraphicsBackend backend) : card(card), backend(backend) { }
     bool empty() const;
     void clear();
     void setDisplayContents(std::shared_ptr<DisplayContentsHandler> contents);
@@ -35,6 +36,9 @@ public:
     int updateHardwareConfiguration();
 
     std::shared_ptr<DisplayImpl> findDisplayConnectedToCrtc(uint32_t crtc_id) const;
+
+    // All the currently connected displays as the neutral Display interface
+    std::vector<std::shared_ptr<Display>> getDisplays() const;
 
     virtual ~Displays();
 };

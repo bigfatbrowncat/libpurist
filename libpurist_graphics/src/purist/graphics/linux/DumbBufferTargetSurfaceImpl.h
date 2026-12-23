@@ -25,7 +25,8 @@ public:
 	uint32_t getWidth() const override { return width; }
 	uint32_t getHeight() const override { return height; }
 	uint32_t getStride() const override { return stride; }
-	uint32_t getHandle() const override { return handle; }
+	uint32_t getNativeHandle() const override { return handle; }
+	NativeHandleType getNativeHandleType() const override { return NativeHandleType::Gem; }
 
 	uint32_t getSize() const { return size; }
 

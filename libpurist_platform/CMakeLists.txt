@@ -6,6 +6,11 @@ add_library(purist_platform STATIC
     include/purist/EventLoop.h
     include/purist/Platform.h
     include/purist/exceptions.h
+    # The graphics enums held by the Platform object (they live here, not in
+    # libpurist_graphics, because libpurist_graphics depends on
+    # libpurist_platform — not the other way around).
+    include/purist/graphics/Backend.h
+    include/purist/graphics/DisplayPlatform.h
 
     # Private includes/sources
     src/purist/Platform.cpp
@@ -42,6 +47,48 @@ find_package(PkgConfig REQUIRED)
 
 target_compile_features(purist_platform PUBLIC cxx_std_17)
 set_property(TARGET purist_platform PROPERTY POSITION_INDEPENDENT_CODE ON)
+
+# ----------------------------------------------------------------------------
+# Build-time display platform / graphics backend selection.
+#
+# The Platform object contains the display platform and the graphics backend
+# purist runs on, chosen at build time (not passed by the application): by
+# default per target platform — BareKMSDRM + GLES2 on Linux, WindowCocoa +
+# Metal on macOS, WindowWin32 + D3D11 on Windows — overridable at configure
+# time with
+#   -DPURIST_DISPLAY_PLATFORM=<DisplayPlatform member>
+#   -DPURIST_GRAPHICS_BACKEND=<GraphicsBackend member>
+# The values reach Platform.cpp as the PURIST_DISPLAY_PLATFORM and
+# PURIST_GRAPHICS_BACKEND compile definitions, naming the members of
+# purist::graphics::DisplayPlatform and purist::graphics::GraphicsBackend.
+# ----------------------------------------------------------------------------
+if(WIN32)
+    set(_purist_default_platform WindowWin32)
+    set(_purist_default_backend D3D11)
+elseif(APPLE)
+    set(_purist_default_platform WindowCocoa)
+    set(_purist_default_backend Metal)
+else()
+    set(_purist_default_platform BareKMSDRM)
+    set(_purist_default_backend GLES2)
+endif()
+
+if(NOT PURIST_DISPLAY_PLATFORM)
+    set(PURIST_DISPLAY_PLATFORM "${_purist_default_platform}" CACHE STRING
+        "Display platform purist runs on (a purist::graphics::DisplayPlatform member).")
+endif()
+if(NOT PURIST_GRAPHICS_BACKEND)
+    set(PURIST_GRAPHICS_BACKEND "${_purist_default_backend}" CACHE STRING
+        "Graphics backend purist renders with (a purist::graphics::GraphicsBackend member).")
+endif()
+set_property(CACHE PURIST_DISPLAY_PLATFORM PROPERTY STRINGS
+    BareKMSDRM WindowGTK4 WindowCocoa WindowWin32)
+set_property(CACHE PURIST_GRAPHICS_BACKEND PROPERTY STRINGS
+    Raster GLES2 D3D11 Metal)
+
+target_compile_definitions(purist_platform PRIVATE
+    PURIST_DISPLAY_PLATFORM=${PURIST_DISPLAY_PLATFORM}
+    PURIST_GRAPHICS_BACKEND=${PURIST_GRAPHICS_BACKEND})
 # target_include_directories(purist_graphics PRIVATE ${DRM_INCLUDE_DIRS})
 # target_include_directories(purist_graphics PRIVATE ${GBM_INCLUDE_DIRS})
 # #target_include_directories(purist_graphics PRIVATE ${EVDEV_INCLUDE_DIRS})

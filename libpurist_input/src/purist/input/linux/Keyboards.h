@@ -6,8 +6,6 @@
 #include <xkbcommon/xkbcommon.h>
 #include <xkbcommon/xkbcommon-compose.h>
 
-#include <poll.h>
-
 #include <vector>
 
 namespace purist::input {
@@ -34,8 +32,8 @@ private:
 public:
     Keyboards(std::shared_ptr<input::KeyboardHandler> keyboardHandler);
 //    int loop();
-    std::vector<pollfd> getFds() override;
-    void processFd(std::vector<pollfd>::iterator& fds_iter) override;
+    std::vector<EventHandle> getEventHandles() override;
+    void processFd(std::vector<EventHandle>::iterator& fds_iter) override;
     void updateHardware() override;
     virtual ~Keyboards();
 

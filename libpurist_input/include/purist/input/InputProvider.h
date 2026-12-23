@@ -7,6 +7,6 @@
 
 namespace purist::input {
 
-std::shared_ptr<DeviceClassProvider> createKeyboardsProvider(std::shared_ptr<KeyboardHandler> keyboardHandler);
+std::shared_ptr<DeviceClassProvider> createInputProvider(std::shared_ptr<KeyboardHandler> keyboardHandler);
 
 }

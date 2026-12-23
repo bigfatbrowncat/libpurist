@@ -7,7 +7,12 @@
 namespace purist {
 
 Platform::Platform()
-        : eventLoop(createEventLoop()) { 
+        : eventLoop(createEventLoop()),
+          // The display platform and the graphics backend are chosen at
+          // build time (see the build-time selection in
+          // libpurist_platform/CMakeLists.txt).
+          graphicsBackend(graphics::GraphicsBackend::PURIST_GRAPHICS_BACKEND),
+          displayPlatform(graphics::DisplayPlatform::PURIST_DISPLAY_PLATFORM) { 
     //fix_ld_library_path();
 }
 

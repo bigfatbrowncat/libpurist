@@ -5,6 +5,8 @@
 
 #include <purist/EventHandle.h>
 #include <purist/EventLoop.h>
+#include <purist/graphics/Backend.h>
+#include <purist/graphics/DisplayPlatform.h>
 
 #include <memory>
 #include <vector>
@@ -26,6 +28,16 @@ public:
     virtual void processFd(std::vector<EventHandle>::iterator& iter) = 0;
 };
 
+/*
+ * The platform object: it owns the event loop and contains the display
+ * platform and the graphics backend purist runs on.
+ *
+ * Both values are chosen at build time (see the build-time selection in
+ * libpurist_platform/CMakeLists.txt) and kept inside the object for the
+ * whole run; they are read back through getDisplayPlatform()/
+ * getGraphicsBackend() (e.g. to create the visual provider with
+ * createVisualProvider).
+ */
 class Platform {
 private:
     // Forbidding object copying
@@ -33,9 +45,16 @@ private:
     Platform& operator = (const Platform& other) = delete;
 
     std::shared_ptr<EventLoop> eventLoop;
+
+    const graphics::GraphicsBackend graphicsBackend;
+    const graphics::DisplayPlatform displayPlatform;
 public:
     Platform();
     virtual ~Platform();
+
+    // The build-time chosen graphics backend and display platform.
+    graphics::GraphicsBackend getGraphicsBackend() const { return graphicsBackend; }
+    graphics::DisplayPlatform getDisplayPlatform() const { return displayPlatform; }
 
     void run(const std::vector<std::shared_ptr<DeviceClassProvider>>& dcProviders);
 

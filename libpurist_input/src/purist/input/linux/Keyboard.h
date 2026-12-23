@@ -16,7 +16,7 @@ namespace purist::input {
 
 class Keyboard {
 private:
-    static Modifiers modifiersFromKeymap(xkb_keymap *keymap, xkb_state *state, xkb_keycode_t keycode, xkb_consumed_mode consumed_mode) {
+    static Modifiers modifiersFromKeymap(xkb_keymap *keymap, xkb_state *state, xkb_keycode_t rawCode, xkb_consumed_mode consumed_mode) {
         Modifiers res;
         for (xkb_mod_index_t mod = 0; mod < xkb_keymap_num_mods(keymap); mod++) {
             if (xkb_state_mod_index_is_active(state, mod,
@@ -28,7 +28,7 @@ private:
             if (mod_name == "Shift") res.shift = true;
             if (mod_name == "Control") res.ctrl = true;
 
-            // if (xkb_state_mod_index_is_consumed2(state, keycode, mod,
+            // if (xkb_state_mod_index_is_consumed2(state, rawCode, mod,
             //                                     consumed_mode))
             //     printf("-%s ", xkb_keymap_mod_get_name(keymap, mod));
             // else
@@ -76,10 +76,10 @@ private:
     static bool is_keyboard(int fd);
     
     void process_event(uint16_t type, uint16_t code, int32_t value, bool with_compose);
-    void tools_print_keycode_state(const char *prefix,
+    void tools_print_rawcode_state(const char *prefix,
                           struct xkb_state *state,
                           struct xkb_compose_state *compose_state,
-                          xkb_keycode_t keycode,
+                          xkb_keycode_t rawCode,
                           enum xkb_consumed_mode consumed_mode);
     void tools_print_state_changes(enum xkb_state_component changed);
 

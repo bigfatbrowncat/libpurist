@@ -29,6 +29,7 @@ private:
 
     const Card& card;
     const Displays& displays;
+    const GraphicsBackend backend;
 
 	unsigned int current_framebuffer_index = 0;
 	std::array<std::unique_ptr<FrameBufferImpl>, 2> framebuffers;
@@ -62,11 +63,11 @@ private:
     void draw();
 
 public:
-    DisplayImpl(const Card& card, const Displays& displays, uint32_t connector_id, bool opengl)
-            : card(card), displays(displays), 
+    DisplayImpl(const Card& card, const Displays& displays, uint32_t connector_id, GraphicsBackend backend)
+            : card(card), displays(displays), backend(backend), 
               framebuffers { 
-                std::make_unique<FrameBufferImpl>(card, opengl), 
-                std::make_unique<FrameBufferImpl>(card, opengl) 
+                std::make_unique<FrameBufferImpl>(card, backend), 
+                std::make_unique<FrameBufferImpl>(card, backend) 
               }, 
               connector_id(connector_id) {}
     virtual ~DisplayImpl();
@@ -75,7 +76,8 @@ public:
     int setup(const ModeResources& res, const ModeConnector& conn);
     void setContentsHandler(std::shared_ptr<DisplayContentsHandler> contents);
     void updateInDrawingLoop();
-    uint32_t getConnectorId() const override { return connector_id; }
+    uint32_t getNativeId() const override { return connector_id; }
+    GraphicsBackend getBackend() const override { return backend; }
     /* True once this display is fully set up and flipping (state
      * IN_DRAWING_LOOP).  Used by the hardware poll to skip the expensive
      * connector re-probe for displays that are already running. */

@@ -54,8 +54,8 @@ public:
         return next;
     }
 
-    std::list<std::shared_ptr<pg::Mode>>::const_iterator chooseMode(const std::list<std::shared_ptr<pg::Mode>>& modes) override {
-		return modes.cbegin();
+    std::shared_ptr<pg::Mode> chooseMode(const std::list<std::shared_ptr<pg::Mode>>& modes, bool supportsCustom) override {
+		return modes.front();
 	}
 
     void drawIntoBuffer(std::shared_ptr<pg::Display> display, std::shared_ptr<pg::TargetSurface> target) override {
@@ -102,14 +102,15 @@ public:
 int main(int argc, char **argv)
 {
 	try {
-		pg::GraphicsBackend backend = pg::GraphicsBackend::GLES2;
-
+		// The display platform and the graphics backend are contained in the
+		// Platform object, chosen at build time (see the build-time selection
+		// in libpurist_platform/CMakeLists.txt).
 		auto purist = std::make_shared<p::Platform>();
-		auto contentsGenerator = std::make_shared<ColoredScreenDisplayContents>(purist, backend);
+		auto contentsGenerator = std::make_shared<ColoredScreenDisplayContents>(purist, purist->getGraphicsBackend());
 
 		purist->run({ 
 			pi::createInputProvider(contentsGenerator),
-			pg::createVisualProvider(contentsGenerator, backend)
+			pg::createVisualProvider(contentsGenerator, purist->getGraphicsBackend(), purist->getDisplayPlatform())
 		});
 
 		return 0;

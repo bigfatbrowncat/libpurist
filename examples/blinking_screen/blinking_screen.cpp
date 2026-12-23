@@ -1,10 +1,10 @@
 #include <purist/Platform.h>
 #include <purist/graphics/TargetSurface.h>
 #include <purist/graphics/DisplayContentsHandler.h>
-#include <purist/graphics/GPUProvider.h>
+#include <purist/graphics/VisualProvider.h>
 
 #include <purist/input/KeyboardHandler.h>
-#include <purist/input/KeyboardsProvider.h>
+#include <purist/input/InputProvider.h>
 
 #include <purist/exceptions.h>
 
@@ -22,13 +22,13 @@ namespace pi = purist::input;
 class ColoredScreenDisplayContents : public pg::DisplayContentsHandler, public pi::KeyboardHandler {
 private:
 	std::weak_ptr<p::Platform> platform;
-	bool enableOpenGL;
+	pg::GraphicsBackend backend;
 
 public:
 	uint8_t r, g, b;
 	bool r_up, g_up, b_up;
 	
-	ColoredScreenDisplayContents(std::weak_ptr<p::Platform> platform, bool enableOpenGL) : platform(platform), enableOpenGL(enableOpenGL) { 
+	ColoredScreenDisplayContents(std::weak_ptr<p::Platform> platform, pg::GraphicsBackend backend) : platform(platform), backend(backend) { 
 		r = rand() % 0xff;
 		g = rand() % 0xff;
 		b = rand() % 0xff;
@@ -66,7 +66,7 @@ public:
         g = next_color(&g_up, g, 10);
         b = next_color(&b_up, b, 5);
 
-		if (enableOpenGL) {
+		if (backend == pg::GraphicsBackend::GLES2) {
 			assert(target->getMappedBuffer() == nullptr);
 
 			glClearColor(1.0f / 256 * r, 
@@ -94,22 +94,22 @@ public:
 		platform.lock()->stop();
 	}
 
-    void onKeyPress(pi::Keyboard& kbd, uint32_t keyCode, uint16_t keycode, pi::Modifiers mods, pi::Leds leds, bool repeat) override { }
-    void onKeyRelease(pi::Keyboard& kbd, uint32_t keyCode, uint16_t keycode, pi::Modifiers mods, pi::Leds leds) override { }
+    void onKeyPress(pi::Keyboard& kbd, pi::LayoutCode layoutCode, pi::RawCode rawCode, pi::Modifiers mods, pi::Leds leds, bool repeat) override { }
+    void onKeyRelease(pi::Keyboard& kbd, pi::LayoutCode layoutCode, pi::RawCode rawCode, pi::Modifiers mods, pi::Leds leds) override { }
 };
 
 
 int main(int argc, char **argv)
 {
 	try {
-		bool enableOpenGL = true;
+		pg::GraphicsBackend backend = pg::GraphicsBackend::GLES2;
 
-		std::shared_ptr<p::Platform> purist = std::make_shared<p::Platform>(enableOpenGL);
-		auto contentsGenerator = std::make_shared<ColoredScreenDisplayContents>(purist, enableOpenGL);
+		auto purist = std::make_shared<p::Platform>();
+		auto contentsGenerator = std::make_shared<ColoredScreenDisplayContents>(purist, backend);
 
 		purist->run({ 
-			purist::input::createKeyboardsProvider(contentsGenerator),
-			purist::graphics::createGPUProvider(contentsGenerator, enableOpenGL)
+			pi::createInputProvider(contentsGenerator),
+			pg::createVisualProvider(contentsGenerator, backend)
 		});
 
 		return 0;

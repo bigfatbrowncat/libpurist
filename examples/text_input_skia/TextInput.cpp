@@ -106,12 +106,12 @@ bool TextInput::onCharacter(pi::Keyboard& kbd, char32_t charCode) {
     return false;*/
 }
 
-bool TextInput::onKeyPress(pi::Keyboard& kbd, uint32_t keysym, pi::Modifiers mods, pi::Leds leds, bool repeat) { 
-    if (keysym == XKB_KEY_Return || keysym == XKB_KEY_KP_Enter) {
+bool TextInput::onKeyPress(pi::Keyboard& kbd, uint32_t layoutCode, pi::Modifiers mods, pi::Leds leds, bool repeat) { 
+    if (layoutCode == XKB_KEY_Return || layoutCode == XKB_KEY_KP_Enter) {
         text.append(u'\u000A'); // Carriage return
         return true;
 
-    } else if (keysym == XKB_KEY_BackSpace) {
+    } else if (layoutCode == XKB_KEY_BackSpace) {
         auto sz = text.countChar32();
         if (sz > 0) {
             int32_t pos = sz - 1;

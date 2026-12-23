@@ -151,7 +151,7 @@ private:
 
 public:
     void processCharacter(pi::Keyboard& kbd, char32_t charCode, pi::Modifiers mods, pi::Leds leds);
-    void processKeyPress(pi::Keyboard& kbd, uint32_t keysym, pi::Modifiers mods, pi::Leds leds, bool repeat);
+    void processKeyPress(pi::Keyboard& kbd, uint32_t layoutCode, pi::Modifiers mods, pi::Leds leds, bool repeat);
 
     std::shared_ptr<TextCellsDataUpdate> getContentsUpdate() override {
         std::lock_guard<std::mutex> lock { swapMutex };

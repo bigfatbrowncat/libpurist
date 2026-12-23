@@ -468,7 +468,7 @@ void VTermWrapper::processCharacter(pi::Keyboard& kbd, char32_t charCode, pi::Mo
 
 }
 
-void VTermWrapper::processKeyPress(pi::Keyboard& kbd, uint32_t keysym, pi::Modifiers mods, pi::Leds leds, bool repeat) { 
+void VTermWrapper::processKeyPress(pi::Keyboard& kbd, uint32_t layoutCode, pi::Modifiers mods, pi::Leds leds, bool repeat) { 
 
     int mod = VTERM_MOD_NONE;
     if (mods.ctrl) mod |= VTERM_MOD_CTRL;
@@ -476,7 +476,7 @@ void VTermWrapper::processKeyPress(pi::Keyboard& kbd, uint32_t keysym, pi::Modif
     if (mods.shift) mod |= VTERM_MOD_SHIFT;
 
 
-    switch (keysym) {
+    switch (layoutCode) {
     case XKB_KEY_Return:
     case XKB_KEY_KP_Enter:
         keyboard_key(VTERM_KEY_ENTER, (VTermModifier)mod);
@@ -557,11 +557,11 @@ void VTermWrapper::processKeyPress(pi::Keyboard& kbd, uint32_t keysym, pi::Modif
 
 
     default:
-        if (keysym >= XKB_KEY_F1 && keysym <= XKB_KEY_F35) {
-            VTermKey fsym = (VTermKey)VTERM_KEY_FUNCTION(keysym - XKB_KEY_F1 + 1);
+        if (layoutCode >= XKB_KEY_F1 && layoutCode <= XKB_KEY_F35) {
+            VTermKey fsym = (VTermKey)VTERM_KEY_FUNCTION(layoutCode - XKB_KEY_F1 + 1);
             keyboard_key(fsym, (VTermModifier)mod);
-        } else if (mods.ctrl && !mods.alt && !mods.shift && keysym < 127) {
-            keyboard_unichar(keysym, (VTermModifier)mod);
+        } else if (mods.ctrl && !mods.alt && !mods.shift && layoutCode < 127) {
+            keyboard_unichar(layoutCode, (VTermModifier)mod);
         }
         break;
     }

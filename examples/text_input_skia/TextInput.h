@@ -37,7 +37,7 @@ public:
     void drawIntoSurface(std::shared_ptr<Display> display, std::shared_ptr<SkiaOverlay> skiaOverlay, SkCanvas& canvas);
 
     bool onCharacter(purist::input::Keyboard& kbd, char32_t charCode);
-    bool onKeyPress(purist::input::Keyboard& kbd, uint32_t keysym, 
+    bool onKeyPress(purist::input::Keyboard& kbd, uint32_t layoutCode, 
                     purist::input::Modifiers mods, purist::input::Leds leds, bool repeat);
 
 };

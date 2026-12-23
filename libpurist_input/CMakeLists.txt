@@ -9,13 +9,27 @@ add_library(purist_input STATIC
 
     # Public includes
     include/purist/input/KeyboardHandler.h
-    include/purist/input/KeyboardsProvider.h
-    
-    src/purist/input/Keyboard.cpp
-    src/purist/input/Keyboard.h
-    src/purist/input/Keyboards.cpp
-    src/purist/input/Keyboards.h
+    include/purist/input/InputProvider.h
 )
+
+# Per-platform keyboards provider: the evdev/xkbcommon implementation on
+# Unix (Linux), stubs on Win32 and macOS.
+if(WIN32)
+    target_sources(purist_input PRIVATE
+        src/purist/input/win32/KeyboardsWin32.cpp
+    )
+elseif(APPLE)
+    target_sources(purist_input PRIVATE
+        src/purist/input/macos/KeyboardsMacOS.cpp
+    )
+else()
+    target_sources(purist_input PRIVATE
+        src/purist/input/linux/Keyboard.cpp
+        src/purist/input/linux/Keyboard.h
+        src/purist/input/linux/Keyboards.cpp
+        src/purist/input/linux/Keyboards.h
+    )
+endif()
 
 find_package(PkgConfig REQUIRED)
 

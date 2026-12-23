@@ -2,40 +2,64 @@ project(purist_graphics)
 
 add_library(purist_graphics STATIC
     # Public includes
+    include/purist/graphics/Backend.h
     include/purist/graphics/Display.h
+    include/purist/graphics/DisplayBackend.h
     include/purist/graphics/DisplayContentsHandler.h
     include/purist/graphics/FrameBuffer.h
     include/purist/graphics/Mode.h
+    include/purist/graphics/RenderContext.h
     include/purist/graphics/TargetSurface.h
-    include/purist/graphics/GPUProvider.h
-
-    # Private includes/sources
-    src/purist/graphics/Card.cpp
-    src/purist/graphics/Card.h
-    src/purist/graphics/DisplayImpl.cpp
-    src/purist/graphics/DisplayImpl.h
-    src/purist/graphics/Displays.cpp
-    src/purist/graphics/Displays.h
-    src/purist/graphics/DumbBufferTargetSurfaceImpl.cpp
-    src/purist/graphics/DumbBufferTargetSurfaceImpl.h
-    src/purist/graphics/EGLTargetSurfaceImpl.cpp
-    src/purist/graphics/EGLTargetSurfaceImpl.h
-    src/purist/graphics/DumbBufferMapping.cpp
-    src/purist/graphics/DumbBufferMapping.h
-    src/purist/graphics/FrameBufferImpl.cpp
-    src/purist/graphics/FrameBufferImpl.h
-    src/purist/graphics/ModeConnector.cpp
-    src/purist/graphics/ModeConnector.h
-    src/purist/graphics/ModeModeInfo.cpp
-    src/purist/graphics/ModeModeInfo.h
-    src/purist/graphics/ModeCrtc.cpp
-    src/purist/graphics/ModeCrtc.h
-    src/purist/graphics/ModeEncoder.cpp
-    src/purist/graphics/ModeEncoder.h
-    src/purist/graphics/ModeResources.cpp
-    src/purist/graphics/ModeResources.h
-    src/purist/graphics/TargetSurfaceBackface.h
+    include/purist/graphics/VisualProvider.h
 )
+
+# Per-platform display backend: the DRM/KMS (GBM + EGL/GLES2) implementation
+# on Unix (Linux), the DX11 stub on Win32 and the Metal stub on macOS.
+if(WIN32)
+    target_sources(purist_graphics PRIVATE
+        src/purist/graphics/win32/DX11DisplayBackend.cpp
+        src/purist/graphics/win32/DX11DisplayBackend.h
+        src/purist/graphics/win32/DX11RenderContext.cpp
+        src/purist/graphics/win32/DX11RenderContext.h
+    )
+elseif(APPLE)
+    target_sources(purist_graphics PRIVATE
+        src/purist/graphics/macos/MetalDisplayBackend.cpp
+        src/purist/graphics/macos/MetalDisplayBackend.h
+        src/purist/graphics/macos/MetalRenderContext.cpp
+        src/purist/graphics/macos/MetalRenderContext.h
+    )
+else()
+    target_sources(purist_graphics PRIVATE
+        src/purist/graphics/linux/Card.cpp
+        src/purist/graphics/linux/Card.h
+        src/purist/graphics/linux/DisplayImpl.cpp
+        src/purist/graphics/linux/DisplayImpl.h
+        src/purist/graphics/linux/Displays.cpp
+        src/purist/graphics/linux/Displays.h
+        src/purist/graphics/linux/DumbBufferTargetSurfaceImpl.cpp
+        src/purist/graphics/linux/DumbBufferTargetSurfaceImpl.h
+        src/purist/graphics/linux/EGLRenderContext.cpp
+        src/purist/graphics/linux/EGLRenderContext.h
+        src/purist/graphics/linux/EGLTargetSurfaceImpl.cpp
+        src/purist/graphics/linux/EGLTargetSurfaceImpl.h
+        src/purist/graphics/linux/DumbBufferMapping.cpp
+        src/purist/graphics/linux/DumbBufferMapping.h
+        src/purist/graphics/linux/FrameBufferImpl.cpp
+        src/purist/graphics/linux/FrameBufferImpl.h
+        src/purist/graphics/linux/ModeConnector.cpp
+        src/purist/graphics/linux/ModeConnector.h
+        src/purist/graphics/linux/ModeModeInfo.cpp
+        src/purist/graphics/linux/ModeModeInfo.h
+        src/purist/graphics/linux/ModeCrtc.cpp
+        src/purist/graphics/linux/ModeCrtc.h
+        src/purist/graphics/linux/ModeEncoder.cpp
+        src/purist/graphics/linux/ModeEncoder.h
+        src/purist/graphics/linux/ModeResources.cpp
+        src/purist/graphics/linux/ModeResources.h
+        src/purist/graphics/linux/TargetSurfaceBackface.h
+    )
+endif()
 
 find_package(PkgConfig REQUIRED)
 

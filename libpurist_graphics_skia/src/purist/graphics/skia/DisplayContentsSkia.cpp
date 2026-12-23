@@ -10,14 +10,8 @@
 
 namespace purist::graphics::skia {
 
-DisplayContentsHandlerForSkia::DisplayContentsHandlerForSkia(std::shared_ptr<SkiaDisplayContentsHandler> userContentsHandler, bool enableOpenGL)
-        : userContentsHandler(userContentsHandler) {
-    
-    if (enableOpenGL) {
-        skiaOverlay = std::make_shared<purist::graphics::skia::SkiaEGLOverlay>();
-    } else {
-        skiaOverlay = std::make_shared<purist::graphics::skia::SkiaRasterOverlay>();
-    }
+DisplayContentsHandlerForSkia::DisplayContentsHandlerForSkia(std::shared_ptr<SkiaDisplayContentsHandler> userContentsHandler, GraphicsBackend backend)
+        : userContentsHandler(userContentsHandler), skiaOverlay(createSkiaOverlay(backend)) {
 }
 
 void DisplayContentsHandlerForSkia::setSkiaOverlay(std::shared_ptr<SkiaOverlay> skiaOverlay) {

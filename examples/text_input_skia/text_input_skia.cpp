@@ -2,11 +2,11 @@
 
 // libpurist headers
 #include <purist/graphics/skia/DisplayContentsSkia.h>
-#include <purist/graphics/GPUProvider.h>
+#include <purist/graphics/VisualProvider.h>
 #include <purist/graphics/Display.h>
 #include <purist/graphics/Mode.h>
 #include <purist/input/KeyboardHandler.h>
-#include <purist/input/KeyboardsProvider.h>
+#include <purist/input/InputProvider.h>
 #include <purist/Platform.h>
 #include <purist/exceptions.h>
 
@@ -175,30 +175,30 @@ public:
     void onCharacter(pi::Keyboard& kbd, char32_t charCode, pi::Modifiers mods, pi::Leds leds) override { 
 		textInput.onCharacter(kbd, charCode);
 	}
-    void onKeyPress(pi::Keyboard& kbd, uint32_t keysym, uint16_t keycode, pi::Modifiers mods, pi::Leds leds, bool repeat) override { 
-		if (keysym == XKB_KEY_Escape) {
+    void onKeyPress(pi::Keyboard& kbd, pi::LayoutCode layoutCode, pi::RawCode rawCode, pi::Modifiers mods, pi::Leds leds, bool repeat) override { 
+		if (layoutCode == XKB_KEY_Escape) {
 			platform.lock()->stop();
 		} else {
-			textInput.onKeyPress(kbd, keysym, mods, leds, repeat);
+			textInput.onKeyPress(kbd, layoutCode, mods, leds, repeat);
 		}
 	}
-    void onKeyRelease(pi::Keyboard& kbd, uint32_t keysym, uint16_t keycode, pi::Modifiers mods, pi::Leds leds) override { }
+    void onKeyRelease(pi::Keyboard& kbd, pi::LayoutCode layoutCode, pi::RawCode rawCode, pi::Modifiers mods, pi::Leds leds) override { }
 };
 
 
 int main(int argc, char **argv)
 {
 	try {
-		bool enableOpenGL = true;
+		pg::GraphicsBackend backend = pg::GraphicsBackend::GLES2;
 
-		auto purist = std::make_shared<p::Platform>(enableOpenGL);
+		auto purist = std::make_shared<p::Platform>();
 		
 		auto contents = std::make_shared<ColoredScreenDisplayContents>(purist);
-		auto contents_handler_for_skia = std::make_shared<pgs::DisplayContentsHandlerForSkia>(contents, enableOpenGL);
+		auto contents_handler_for_skia = std::make_shared<pgs::DisplayContentsHandlerForSkia>(contents, backend);
 		
         purist->run({ 
-			pi::createKeyboardsProvider(contents),
-			pg::createGPUProvider(contents_handler_for_skia, enableOpenGL)
+			pi::createInputProvider(contents),
+			pg::createVisualProvider(contents_handler_for_skia, backend)
 		});
 		//purist->run(contents_handler_for_skia, contents);
 

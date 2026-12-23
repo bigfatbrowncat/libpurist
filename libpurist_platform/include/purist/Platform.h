@@ -3,7 +3,8 @@
 //#include <purist/graphics/DisplayContentsHandler.h>
 //#include <purist/input/KeyboardHandler.h>
 
-#include <poll.h>
+#include <purist/EventHandle.h>
+#include <purist/EventLoop.h>
 
 #include <memory>
 #include <vector>
@@ -15,14 +16,14 @@ namespace purist {
 // like all keyboards or all GPUs.
 class DeviceClassProvider {
 public:
-    // Returns the file descriptors for all the open devices
-    virtual std::vector<pollfd> getFds() = 0;
+    // Returns the event handles for all the open devices
+    virtual std::vector<EventHandle> getEventHandles() = 0;
     // This function should be called after the poll is done
     virtual void updateHardware() = 0;
-    // This function takes iterator to the begin of the file descriptors
+    // This function takes iterator to the begin of the event handles
     // of a provider and has to be iterated to the end of them
     // by the implementation
-    virtual void processFd(std::vector<pollfd>::iterator& iter) = 0;
+    virtual void processFd(std::vector<EventHandle>::iterator& iter) = 0;
 };
 
 class Platform {
@@ -31,10 +32,9 @@ private:
     Platform(const Platform& other) = delete;
     Platform& operator = (const Platform& other) = delete;
 
-    bool enableOpenGL;
-    bool stopPending = false;
+    std::shared_ptr<EventLoop> eventLoop;
 public:
-    Platform(bool enableOpenGL = true);
+    Platform();
     virtual ~Platform();
 
     void run(const std::vector<std::shared_ptr<DeviceClassProvider>>& dcProviders);

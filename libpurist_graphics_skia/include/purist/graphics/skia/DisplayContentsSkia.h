@@ -37,7 +37,7 @@ private:
 	std::shared_ptr<SkiaOverlay> skiaOverlay;
     std::shared_ptr<SkiaDisplayContentsHandler> userContentsHandler;
 public:
-    DisplayContentsHandlerForSkia(std::shared_ptr<SkiaDisplayContentsHandler> userContentsHandler, bool enableOpenGL);
+    DisplayContentsHandlerForSkia(std::shared_ptr<SkiaDisplayContentsHandler> userContentsHandler, GraphicsBackend backend);
     virtual ~DisplayContentsHandlerForSkia() = default;
 
     void setSkiaOverlay(std::shared_ptr<SkiaOverlay> skiaOverlay);

@@ -1,5 +1,8 @@
 #include <purist/graphics/skia/SkiaOverlay.h>
 
+#include "SkiaRasterOverlay.h"
+#include "SkiaEGLOverlay.h"
+
 #include <include/core/SkTypeface.h>
 #include <include/core/SkSurface.h>
 #include <include/core/SkData.h>
@@ -27,8 +30,27 @@
 #include <iostream>
 #include <list>
 #include <cassert>
+#include <stdexcept>
 
 namespace purist::graphics::skia {
+
+std::shared_ptr<SkiaOverlay> createSkiaOverlay(GraphicsBackend backend) {
+  switch (backend) {
+    case GraphicsBackend::Raster:
+      return std::make_shared<SkiaRasterOverlay>();
+    case GraphicsBackend::GLES2:
+      return std::make_shared<SkiaEGLOverlay>();
+    case GraphicsBackend::D3D11:
+      // A D3D11 Skia overlay isn't implemented on Win32 yet.
+      // Planned: a GrDirectContext assembled from the ID3D11Device.
+      throw std::logic_error("A D3D11 Skia overlay isn't implemented on Win32 yet");
+    case GraphicsBackend::Metal:
+      // A Metal Skia overlay isn't implemented on macOS yet.
+      // Planned: a GrDirectContext assembled from the MTLDevice.
+      throw std::logic_error("A Metal Skia overlay isn't implemented on macOS yet");
+  }
+  throw std::logic_error("Unknown graphics backend");
+}
 
 // assumes fPtr was allocated via sk_malloc
 // static void sk_free_releaseproc(const void* ptr, void*) {

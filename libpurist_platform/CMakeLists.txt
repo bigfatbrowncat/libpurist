@@ -2,6 +2,8 @@ project(purist_platform)
 
 add_library(purist_platform STATIC
     # Public includes
+    include/purist/EventHandle.h
+    include/purist/EventLoop.h
     include/purist/Platform.h
     include/purist/exceptions.h
 
@@ -10,6 +12,25 @@ add_library(purist_platform STATIC
     src/purist/global_init.cpp
     src/purist/global_init.h
 )
+
+# Per-platform event loop: the poll()-based loop on Unix (Linux), the
+# message-pump stub on Win32 and the run-loop stub on macOS.
+if(WIN32)
+    target_sources(purist_platform PRIVATE
+        src/purist/platform/win32/EventLoopWin32.cpp
+        src/purist/platform/win32/EventLoopWin32.h
+    )
+elseif(APPLE)
+    target_sources(purist_platform PRIVATE
+        src/purist/platform/macos/EventLoopMacOS.cpp
+        src/purist/platform/macos/EventLoopMacOS.h
+    )
+else()
+    target_sources(purist_platform PRIVATE
+        src/purist/platform/linux/EventLoopPoll.cpp
+        src/purist/platform/linux/EventLoopPoll.h
+    )
+endif()
 
 find_package(PkgConfig REQUIRED)
 # #pkg_search_module(EVDEV REQUIRED libevdev)

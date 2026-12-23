@@ -5,10 +5,13 @@
 
 #include <Resource.h>
 
+#include <purist/graphics/Backend.h>
+
 #include <include/gpu/ganesh/gl/GrGLDirectContext.h>
 #include <include/core/SkSurface.h>
 #include <include/core/SkFontMgr.h>
 
+#include <memory>
 #include <vector>
 #include <list>
 
@@ -38,5 +41,13 @@ public:
 	sk_sp<SkTypeface> getTypefaceForCharacter(SkUnichar unichar, const std::vector<SkString>& fontFamilies, const SkFontStyle& style) const;
 
 };
+
+/*
+ * Creates a Skia overlay for the given graphics backend: a raster overlay
+ * (CPU-rendered) for GraphicsBackend::Raster and an EGL/GLES2 overlay for
+ * GraphicsBackend::GLES2 (Linux). D3D11 (Win32) and Metal (macOS) overlays
+ * aren't implemented yet.
+ */
+std::shared_ptr<SkiaOverlay> createSkiaOverlay(GraphicsBackend backend);
 
 }

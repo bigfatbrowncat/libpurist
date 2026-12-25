@@ -14,7 +14,13 @@ namespace fs = std::filesystem;
 
 namespace purist::input {
 
-class Keyboard {
+/*
+ * The evdev keyboard: a /dev/input/event* device whose events are translated
+ * through xkbcommon (layout symbols + compose). Derives from the
+ * platform-neutral Keyboard base (KeyboardHandler.h) that the
+ * KeyboardHandler callbacks receive.
+ */
+class EvdevKeyboard : public Keyboard {
 private:
     static Modifiers modifiersFromKeymap(xkb_keymap *keymap, xkb_state *state, xkb_keycode_t rawCode, xkb_consumed_mode consumed_mode) {
         Modifiers res;
@@ -60,8 +66,8 @@ private:
     };
 
     // Forbidding object copying
-    Keyboard(const Keyboard& other) = delete;
-    Keyboard& operator = (const Keyboard& other) = delete;
+    EvdevKeyboard(const EvdevKeyboard& other) = delete;
+    EvdevKeyboard& operator = (const EvdevKeyboard& other) = delete;
 
     fs::path node;
     int fd;
@@ -87,7 +93,7 @@ private:
 
 public:
 
-    Keyboard(const fs::path& node);
+    EvdevKeyboard(const fs::path& node);
     bool initializeAndProbe(xkb_keymap *keymap, xkb_compose_table *compose_table, std::shared_ptr<KeyboardHandler> keyboardHandler);
     int getFd() const { return fd; }
     
@@ -97,7 +103,7 @@ public:
     bool read_keyboard(bool with_compose);
     
     const fs::path& getNode() const { return node; }
-    virtual ~Keyboard();
+    virtual ~EvdevKeyboard();
 };
 
 }

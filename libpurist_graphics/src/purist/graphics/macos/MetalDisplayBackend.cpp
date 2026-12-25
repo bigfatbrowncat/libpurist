@@ -40,9 +40,10 @@ void MetalDisplayBackend::updateHardware() {
     throw std::logic_error("The WindowCocoa display backend isn't implemented yet");
 }
 
-std::shared_ptr<DeviceClassProvider> createVisualProvider(std::shared_ptr<DisplayContentsHandler> displayContentsHandler, GraphicsBackend backend, DisplayPlatform platform) {
+std::shared_ptr<DeviceClassProvider> createVisualProvider(std::shared_ptr<DisplayContentsHandler> displayContentsHandler, GraphicsBackend backend, DisplayPlatform platform, std::shared_ptr<purist::input::KeyboardHandler> keyboardHandler) {
     // The WindowCocoa display backend isn't implemented yet.
     (void)platform;
+    (void)keyboardHandler;
     throw std::logic_error("The WindowCocoa display backend isn't implemented yet");
 }
 

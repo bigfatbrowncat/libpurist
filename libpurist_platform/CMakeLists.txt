@@ -84,7 +84,7 @@ endif()
 set_property(CACHE PURIST_DISPLAY_PLATFORM PROPERTY STRINGS
     BareKMSDRM WindowGTK4 WindowCocoa WindowWin32)
 set_property(CACHE PURIST_GRAPHICS_BACKEND PROPERTY STRINGS
-    Raster GLES2 D3D11 Metal)
+    Raster GLES2 Vulkan D3D11 Metal)
 
 target_compile_definitions(purist_platform PRIVATE
     PURIST_DISPLAY_PLATFORM=${PURIST_DISPLAY_PLATFORM}

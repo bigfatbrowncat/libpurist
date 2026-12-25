@@ -24,8 +24,8 @@ elseif(APPLE)
     )
 else()
     target_sources(purist_input PRIVATE
-        src/purist/input/linux/Keyboard.cpp
-        src/purist/input/linux/Keyboard.h
+        src/purist/input/linux/EvdevKeyboard.cpp
+        src/purist/input/linux/EvdevKeyboard.h
         src/purist/input/linux/Keyboards.cpp
         src/purist/input/linux/Keyboards.h
     )

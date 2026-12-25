@@ -44,8 +44,6 @@ else()
         src/purist/graphics/linux/EGLRenderContext.h
         src/purist/graphics/linux/EGLTargetSurfaceImpl.cpp
         src/purist/graphics/linux/EGLTargetSurfaceImpl.h
-        src/purist/graphics/linux/GTK4DisplayBackend.cpp
-        src/purist/graphics/linux/GTK4DisplayBackend.h
         src/purist/graphics/linux/DumbBufferMapping.cpp
         src/purist/graphics/linux/DumbBufferMapping.h
         src/purist/graphics/linux/FrameBufferImpl.cpp
@@ -61,6 +59,17 @@ else()
         src/purist/graphics/linux/ModeResources.cpp
         src/purist/graphics/linux/ModeResources.h
         src/purist/graphics/linux/TargetSurfaceBackface.h
+    )
+endif()
+
+# The WindowGTK4 display backend (GTK4 + libadwaita + epoxy): compiled only
+# for Linux system builds. The cross-built musl prefix (purist_prefix) has no
+# GTK4 — there Card.cpp's createVisualProvider() throws for WindowGTK4
+# (PURIST_GRAPHICS_GTK4 is not defined, so the backend is not referenced).
+if(NOT purist_prefix AND NOT WIN32 AND NOT APPLE)
+    target_sources(purist_graphics PRIVATE
+        src/purist/graphics/linux/GTK4DisplayBackend.cpp
+        src/purist/graphics/linux/GTK4DisplayBackend.h
     )
 endif()
 
@@ -218,6 +227,21 @@ else()
         ${GLES2_LIBRARIES}
         ${XKB_COMMON_LIBRARIES}
     )
+
+    # The WindowGTK4 display backend's dependencies (system builds only — the
+    # cross-built musl prefix has no GTK4/libadwaita/epoxy, matching the
+    # conditional GTK4DisplayBackend sources above).
+    if(NOT purist_prefix AND NOT WIN32 AND NOT APPLE)
+        pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4)
+        pkg_check_modules(ADWAITA REQUIRED IMPORTED_TARGET libadwaita-1)
+        pkg_check_modules(EPOXY REQUIRED IMPORTED_TARGET epoxy)
+
+        # purist/input: the KeyboardHandler type the backend forwards the
+        # window's key events to.
+        target_include_directories(purist_graphics PRIVATE ${purist_input_SOURCE_DIR}/include)
+        target_compile_definitions(purist_graphics PRIVATE PURIST_GRAPHICS_GTK4=1)
+        target_link_libraries(purist_graphics PRIVATE PkgConfig::GTK4 PkgConfig::ADWAITA PkgConfig::EPOXY)
+    endif()
 endif()
 
 # Installing the library

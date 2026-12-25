@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Keyboard.h"
+#include "EvdevKeyboard.h"
 
 
 #include <xkbcommon/xkbcommon.h>
@@ -10,7 +10,7 @@
 
 namespace purist::input {
 
-class Keyboards : public DeviceClassProvider, private std::list<std::shared_ptr<Keyboard>> {
+class Keyboards : public DeviceClassProvider, private std::list<std::shared_ptr<EvdevKeyboard>> {
 private:
     // Forbidding object copying
     Keyboards(const Keyboards& other) = delete;

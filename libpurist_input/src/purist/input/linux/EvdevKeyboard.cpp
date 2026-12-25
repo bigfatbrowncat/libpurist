@@ -1,4 +1,4 @@
-#include "Keyboard.h"
+#include "EvdevKeyboard.h"
 #include <asm-generic/errno-base.h>
 #include <cstdio>
 #include <purist/exceptions.h>
@@ -21,12 +21,12 @@ namespace purist::input {
 
 #define NLONGS(n) (((n) + LONG_BIT - 1) / LONG_BIT)
 
-bool Keyboard::evdev_bit_is_set(const unsigned long *array, int bit)
+bool EvdevKeyboard::evdev_bit_is_set(const unsigned long *array, int bit)
 {
     return array[bit / LONG_BIT] & (1LL << (bit % LONG_BIT));
 }
 
-bool Keyboard::is_keyboard(int fd)
+bool EvdevKeyboard::is_keyboard(int fd)
 {
     unsigned long evbits[NLONGS(EV_CNT)] = { 0 };
 
@@ -42,11 +42,11 @@ bool Keyboard::is_keyboard(int fd)
     return evdev_bit_is_set(evbits, EV_KEY);
 }
 
-Keyboard::Keyboard(const fs::path& node) : node(node), fd(-1) { 
+EvdevKeyboard::EvdevKeyboard(const fs::path& node) : node(node), fd(-1) { 
 }
 
 
-Keyboard::~Keyboard() {
+EvdevKeyboard::~EvdevKeyboard() {
     if (fd >= 0) {
         close(fd);
     }
@@ -59,7 +59,7 @@ Keyboard::~Keyboard() {
 }
 
 
-bool Keyboard::initializeAndProbe(xkb_keymap *keymap, xkb_compose_table *compose_table, std::shared_ptr<KeyboardHandler> keyboardHandler) { 
+bool EvdevKeyboard::initializeAndProbe(xkb_keymap *keymap, xkb_compose_table *compose_table, std::shared_ptr<KeyboardHandler> keyboardHandler) { 
     //int ret;
     //char *path;
 
@@ -138,7 +138,7 @@ print_rawcode(struct xkb_keymap *keymap, const char* prefix,
     }
 }
 
-void Keyboard::tools_print_rawcode_state(const char *prefix,
+void EvdevKeyboard::tools_print_rawcode_state(const char *prefix,
                           struct xkb_state *state,
                           struct xkb_compose_state *compose_state,
                           xkb_keycode_t rawCode,
@@ -266,7 +266,7 @@ void Keyboard::tools_print_rawcode_state(const char *prefix,
     printf("\n");
 }
 
-void Keyboard::tools_print_state_changes(enum xkb_state_component changed)
+void EvdevKeyboard::tools_print_state_changes(enum xkb_state_component changed)
 {
     if (changed == 0)
         return;
@@ -293,7 +293,7 @@ void Keyboard::tools_print_state_changes(enum xkb_state_component changed)
     printf("]\n");
 }
 
-void Keyboard::process_event(uint16_t type, uint16_t code, int32_t value, bool with_compose)
+void EvdevKeyboard::process_event(uint16_t type, uint16_t code, int32_t value, bool with_compose)
 {
    
     xkb_keycode_t rawCode;
@@ -360,7 +360,7 @@ void Keyboard::process_event(uint16_t type, uint16_t code, int32_t value, bool w
 
 }
 
-bool Keyboard::read_keyboard(bool with_compose)
+bool EvdevKeyboard::read_keyboard(bool with_compose)
 {
     ssize_t len;
     struct input_event evs[16];

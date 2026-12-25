@@ -2,6 +2,9 @@
 
 #include "SkiaRasterOverlay.h"
 #include "SkiaEGLOverlay.h"
+#ifdef PURIST_SKIA_VULKAN
+#include "SkiaVulkanOverlay.h"
+#endif
 
 #include <include/core/SkTypeface.h>
 #include <include/core/SkSurface.h>
@@ -39,7 +42,26 @@ std::shared_ptr<SkiaOverlay> createSkiaOverlay(GraphicsBackend backend) {
     case GraphicsBackend::Raster:
       return std::make_shared<SkiaRasterOverlay>();
     case GraphicsBackend::GLES2:
+#ifdef PURIST_SKIA_VULKAN
+      // A Vulkan-enabled Skia build has no GL code (skia_use_gl=false): the
+      // EGL overlay's Skia GL calls can't link.
+      throw std::logic_error(
+          "The GLES2 overlay requires a gles-enabled Skia build "
+          "(PURIST_SKIA_BACKEND=gles)");
+#else
       return std::make_shared<SkiaEGLOverlay>();
+#endif
+    case GraphicsBackend::Vulkan:
+#ifdef PURIST_SKIA_VULKAN
+      return std::make_shared<SkiaVulkanOverlay>();
+#else
+      // The Vulkan overlay needs a Vulkan-enabled Skia build: configure with
+      // -DPURIST_SKIA_BACKEND=vulkan (the gles Skia libraries have no
+      // Vulkan backend to drive).
+      throw std::logic_error(
+          "A Vulkan Skia overlay requires a Vulkan-enabled Skia build "
+          "(PURIST_SKIA_BACKEND=vulkan)");
+#endif
     case GraphicsBackend::D3D11:
       // A D3D11 Skia overlay isn't implemented on Win32 yet.
       // Planned: a GrDirectContext assembled from the ID3D11Device.

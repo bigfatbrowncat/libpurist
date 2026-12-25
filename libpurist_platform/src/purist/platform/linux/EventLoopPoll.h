@@ -8,8 +8,9 @@ namespace purist {
  * The poll()-based event loop (Unix).
  *
  * Collects the event handles (pollfds) of all the DeviceClassProviders,
- * polls them with a 100 ms timeout and dispatches the ready ones back to
- * the providers.
+ * polls them (with the minimum of the providers' getPollTimeout()s and the
+ * 100 ms default) and dispatches the ready ones back to the providers. The
+ * loop also stops when a provider's shouldQuit() turns true.
  */
 class EventLoopPoll : public EventLoop {
 private:

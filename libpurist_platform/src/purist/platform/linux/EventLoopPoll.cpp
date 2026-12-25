@@ -20,8 +20,19 @@ void EventLoopPoll::run(const std::vector<std::shared_ptr<DeviceClassProvider>>&
             fds.insert(fds.end(), fds_p.begin(), fds_p.end());
         }
 
+        // The poll timeout: the default (100ms), capped by every provider's
+        // getPollTimeout() — a provider whose timers have to fire promptly
+        // (e.g. the GTK4 display backend's frame pump) reports its own
+        // maximum wait; a negative value means "no constraint".
+        int timeout = 100;
+        for (auto& dcp : dcProviders) {
+            int t = dcp->getPollTimeout();
+            if (t >= 0 && t < timeout)
+                timeout = t;
+        }
+
         // Polling
-        int ret = poll(fds.data(), fds.size(), 100);
+        int ret = poll(fds.data(), fds.size(), timeout);
         if (ret < 0) {
             if (errno == EINTR)
                 continue;
@@ -37,6 +48,15 @@ void EventLoopPoll::run(const std::vector<std::shared_ptr<DeviceClassProvider>>&
         // Updating the providers
         for (auto& dcp : dcProviders) {
             dcp->updateHardware();
+        }
+
+        // A provider asking to quit (e.g. the window's close button) stops
+        // the loop like stop() does.
+        for (auto& dcp : dcProviders) {
+            if (dcp->shouldQuit()) {
+                stopPending = true;
+                break;
+            }
         }
     }
 

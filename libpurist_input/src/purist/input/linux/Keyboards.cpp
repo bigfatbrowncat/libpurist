@@ -1,5 +1,5 @@
 #include "Keyboards.h"
-#include "Keyboard.h"
+#include "EvdevKeyboard.h"
 #include <purist/input/InputProvider.h>
 #include <purist/exceptions.h>
 
@@ -156,7 +156,7 @@ void Keyboards::updateHardware() {
         // Probing keyboards.  Scan /dev/input/event* (not the by-path symlinks,
         // which the gamepad/remote do not have) and let is_keyboard() decide
         // whether each EV_KEY device is wanted.
-        std::shared_ptr<input::Keyboard> keyboard;
+        std::shared_ptr<input::EvdevKeyboard> keyboard;
         fs::path input_path = "/dev/input/";
         if (fs::is_directory(input_path)) {
             for (const auto & entry : fs::directory_iterator(input_path)) {
@@ -173,7 +173,7 @@ void Keyboards::updateHardware() {
                     }
                 }
                 if (!exists) {
-                    keyboard = std::make_shared<input::Keyboard>(device_path);
+                    keyboard = std::make_shared<input::EvdevKeyboard>(device_path);
                     if (keyboard->initializeAndProbe(keymap, compose_table, keyboardHandler)) {
                         std::cout << "Adding found keyboard: " << device_path << std::endl;
                         this->push_back(keyboard);
@@ -205,10 +205,10 @@ std::vector<EventHandle> Keyboards::getEventHandles() {
 
 void Keyboards::processFd(std::vector<EventHandle>::iterator& fds_iter)
 {
-    std::unordered_set<std::shared_ptr<Keyboard>> disconnected_keyboards;
+    std::unordered_set<std::shared_ptr<EvdevKeyboard>> disconnected_keyboards;
 
     for (int i = 0; i < this->size(); i++) {
-        std::shared_ptr<Keyboard> found_kbd = nullptr;
+        std::shared_ptr<EvdevKeyboard> found_kbd = nullptr;
         for (auto& kbd : *this) {
             if (kbd->getFd() == fds_iter->fd) {
                 found_kbd = kbd;
@@ -232,7 +232,7 @@ void Keyboards::processFd(std::vector<EventHandle>::iterator& fds_iter)
     }
 
     // Erasing disconnected keyboards
-    this->erase(std::remove_if(this->begin(), this->end(), [&disconnected_keyboards](std::shared_ptr<Keyboard> item) {
+    this->erase(std::remove_if(this->begin(), this->end(), [&disconnected_keyboards](std::shared_ptr<EvdevKeyboard> item) {
         return disconnected_keyboards.count(item) > 0;
     }), this->end());
 }

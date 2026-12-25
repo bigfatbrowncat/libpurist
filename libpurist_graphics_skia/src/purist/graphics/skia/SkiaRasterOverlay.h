@@ -20,6 +20,7 @@ public:
 
 	SkiaEGLOverlay* asEGLOverlay() override { return nullptr; }
 	SkiaRasterOverlay* asRasterOverlay() override { return this; } 
+	SkiaVulkanOverlay* asVulkanOverlay() override { return nullptr; }
 
 	bool updateBuffer(uint32_t w, uint32_t h, void* pixels);
 };

@@ -66,6 +66,7 @@ public:
 
 	SkiaEGLOverlay* asEGLOverlay() override { return this; }
 	SkiaRasterOverlay* asRasterOverlay() override { return nullptr; }
+	SkiaVulkanOverlay* asVulkanOverlay() override { return nullptr; }
 
 	bool updateBuffer(uint32_t w, uint32_t h);
 };

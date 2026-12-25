@@ -27,6 +27,10 @@
 #include "EGLRenderContext.h"
 #include "ModeResources.h"
 #include <purist/exceptions.h>
+#include <purist/graphics/VisualProvider.h>
+#ifdef PURIST_GRAPHICS_GTK4
+#include "GTK4DisplayBackend.h"
+#endif
 #include <cassert>
 #include <cstring>
 #include <memory>
@@ -356,14 +360,21 @@ std::vector<std::shared_ptr<Display>> Card::getDisplays() const {
 	return displays->getDisplays();
 }
 
-std::shared_ptr<DeviceClassProvider> createVisualProvider(std::shared_ptr<DisplayContentsHandler> displayContentsHandler, GraphicsBackend backend, DisplayPlatform platform) {
+std::shared_ptr<DeviceClassProvider> createVisualProvider(std::shared_ptr<DisplayContentsHandler> displayContentsHandler, GraphicsBackend backend, DisplayPlatform platform, std::shared_ptr<purist::input::KeyboardHandler> keyboardHandler) {
 	if (platform == DisplayPlatform::WindowWin32 || platform == DisplayPlatform::WindowCocoa) {
 		// The WindowWin32 display platform isn't implemented on Linux yet; the WindowCocoa display platform isn't implemented on Linux yet.
 		throw std::logic_error("The WindowWin32 and WindowCocoa display platforms aren't implemented on Linux yet");
 	}
 	if (platform == DisplayPlatform::WindowGTK4) {
-		// The WindowGTK4 display backend isn't implemented yet.
-		throw std::logic_error("The WindowGTK4 display backend isn't implemented yet");
+#ifdef PURIST_GRAPHICS_GTK4
+		if (backend == GraphicsBackend::Vulkan)
+			return std::make_shared<GTK4DisplayBackend>(displayContentsHandler, keyboardHandler);
+		// The WindowGTK4 display platform presents the Vulkan Skia overlay's
+		// dma-buf through the window's GL area; Raster on GTK4 is deferred.
+		throw std::logic_error("The WindowGTK4 display platform only supports the Vulkan graphics backend");
+#else
+		throw std::logic_error("The WindowGTK4 display backend isn't available in this build");
+#endif
 	}
 	// BareKMSDRM:
 	if (backend != GraphicsBackend::Raster && backend != GraphicsBackend::GLES2) {

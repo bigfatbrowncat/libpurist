@@ -37,7 +37,21 @@ struct Leds {
     bool scrollLock = false;
 };
 
-class Keyboard;
+/*
+ * The keyboard that generated an event, passed to the KeyboardHandler
+ * callbacks as an opaque handle (a handler may use it to tell the devices
+ * apart or to query device-specific state).
+ *
+ * The base is platform-neutral and carries no state: the evdev implementation
+ * on Linux (libpurist_input) derives from it and adds the device specifics,
+ * and the WindowGTK4 display backend forwards GDK key events through its own
+ * instance. Handlers that don't care about the device can ignore the
+ * parameter.
+ */
+class Keyboard {
+public:
+    virtual ~Keyboard() = default;
+};
 
 class KeyboardHandler {
 public:

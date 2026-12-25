@@ -4,6 +4,7 @@
 #include <purist/graphics/DisplayContentsHandler.h>
 
 #include <memory>
+#include <string>
 
 namespace purist::graphics::skia {
 
@@ -17,6 +18,13 @@ typedef enum class DisplayOrientation {
 class SkiaDisplayContentsHandler {
 public:
     virtual ~SkiaDisplayContentsHandler() = default;
+
+    /*
+        The window title the app wants (the Window* platforms show it in the
+        window's titlebar). The default is the empty string — the window stays
+        untitled.
+    */
+    virtual std::string title() { return ""; }
 
     /*
         The user implementation should return the graphics mode to use.
@@ -62,8 +70,10 @@ public:
     void setSkiaOverlay(std::shared_ptr<SkiaOverlay> skiaOverlay);
     std::shared_ptr<SkiaOverlay> getSkiaOverlay() const;
 
+    std::string title() override;
     void drawIntoBuffer(std::shared_ptr<Display> display, std::shared_ptr<TargetSurface> target) override;
     std::shared_ptr<Mode> chooseMode(const std::list<std::shared_ptr<Mode>>& modes, bool supportsCustom) override;
+    PresentedFrame takePresentedFrame() override;
 
 };
 

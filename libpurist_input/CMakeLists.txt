@@ -31,7 +31,11 @@ else()
     )
 endif()
 
-find_package(PkgConfig REQUIRED)
+# pkg-config is a Unix tool; the Win32 keyboard provider (KeyboardsWin32.cpp)
+# is a stub with no external dependencies.
+if(NOT WIN32)
+    find_package(PkgConfig REQUIRED)
+endif()
 
 target_compile_features(purist_input PUBLIC cxx_std_17)
 set_property(TARGET purist_input PROPERTY POSITION_INDEPENDENT_CODE ON)
@@ -42,7 +46,9 @@ target_include_directories(purist_input PUBLIC ${purist_input_SOURCE_DIR}/includ
 # Using includes from libpurist_platform
 target_include_directories(purist_input PUBLIC ${purist_platform_SOURCE_DIR}/include)
 
-if(purist_prefix)
+if(WIN32)
+    # The Win32 keyboard provider is a stub — no evdev/xkbcommon to link.
+elseif(purist_prefix)
     target_include_directories(purist_input PRIVATE ${EVDEV_INCLUDE_DIRS})
     target_include_directories(purist_input PRIVATE ${XKB_COMMON_INCLUDE_DIRS})
 

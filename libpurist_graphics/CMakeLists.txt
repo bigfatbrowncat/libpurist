@@ -15,13 +15,12 @@ add_library(purist_graphics STATIC
 )
 
 # Per-platform display backend: the DRM/KMS (GBM + EGL/GLES2) implementation
-# on Unix (Linux), the DX11 stub on Win32 and the Metal stub on macOS.
+# on Unix (Linux), the WindowWin32 display backend on Win32 and the Metal stub
+# on macOS.
 if(WIN32)
     target_sources(purist_graphics PRIVATE
-        src/purist/graphics/win32/DX11DisplayBackend.cpp
-        src/purist/graphics/win32/DX11DisplayBackend.h
-        src/purist/graphics/win32/DX11RenderContext.cpp
-        src/purist/graphics/win32/DX11RenderContext.h
+        src/purist/graphics/win32/WindowWin32.cpp
+        src/purist/graphics/win32/WindowWin32.h
     )
 elseif(APPLE)
     target_sources(purist_graphics PRIVATE
@@ -73,7 +72,11 @@ if(NOT purist_prefix AND NOT WIN32 AND NOT APPLE)
     )
 endif()
 
-find_package(PkgConfig REQUIRED)
+# pkg-config is a Unix tool; the Win32 build links the D3D11/DXGI/DComp system
+# import libraries directly (see the WIN32 branch below).
+if(NOT WIN32)
+    find_package(PkgConfig REQUIRED)
+endif()
 
 target_compile_features(purist_graphics PUBLIC cxx_std_17)
 set_property(TARGET purist_graphics PROPERTY POSITION_INDEPENDENT_CODE ON)
@@ -84,7 +87,24 @@ target_include_directories(purist_graphics PUBLIC ${purist_graphics_SOURCE_DIR}/
 # Using includes from libpurist_platform
 target_include_directories(purist_graphics PUBLIC ${purist_platform_SOURCE_DIR}/include)
 
-if(purist_prefix)
+if(WIN32)
+    # Win32: no pkg-config — the WindowWin32 display backend links the
+    # D3D11/DXGI/DComp system import libraries directly (mirroring
+    # libgamewindow's WIN32 UI_LINK list).
+    # purist/input: the KeyboardHandler type the backend forwards the
+    # window's key events to.
+    target_include_directories(purist_graphics PRIVATE ${purist_input_SOURCE_DIR}/include)
+    target_link_libraries(purist_graphics PUBLIC
+        d3d11
+        dxgi
+        dcomp
+        d3dcompiler
+        dxguid
+        gdi32
+        user32
+        synchronization
+    )
+elseif(purist_prefix)
     target_include_directories(purist_graphics PRIVATE ${DRM_INCLUDE_DIRS})
     target_include_directories(purist_graphics PRIVATE ${GBM_INCLUDE_DIRS})
     target_include_directories(purist_graphics PUBLIC ${GLES2_INCLUDE_DIRS})

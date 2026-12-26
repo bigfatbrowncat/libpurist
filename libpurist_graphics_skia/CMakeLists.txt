@@ -36,13 +36,19 @@ target_include_directories(purist_graphics_skia PUBLIC
 # skia-world configure stage, wrapped in --start-group/--end-group on GNU ld)
 # are PUBLIC: the executables draw with the Skia API through this library.
 # z: Skia is built with skia_use_system_zlib; pthread: Skia's thread
-# primitives. (EGL/GLESv2 come from purist_graphics.)
+# primitives. (EGL/GLESv2 come from purist_graphics.) On Windows both come
+# from the bundled Skia/ANGLE static libs instead (the angle build bundles
+# zlib; there is no pthread).
 target_link_libraries(purist_graphics_skia PUBLIC 
     purist_graphics
     ${SKIA_LINK_LIBS}
-    z
-    pthread
 )
+if(NOT WIN32)
+    target_link_libraries(purist_graphics_skia PUBLIC 
+        z
+        pthread
+    )
+endif()
 
 # The overlay implementations are selected per Skia backend:
 #
@@ -53,10 +59,18 @@ target_link_libraries(purist_graphics_skia PUBLIC
 #     createSkiaOverlay throws instead (PURIST_SKIA_VULKAN is defined for the
 #     library's own sources, and the display backends key off it the same way).
 #
-#   - gles (default): only SkiaEGLOverlay is built (EGL/GLES2 through
-#     GrGLMakeAssembledGLESInterface). The gles Skia libraries have no Vulkan
-#     backend to drive, so SkiaVulkanOverlay is not built and the
-#     GraphicsBackend::Vulkan case of createSkiaOverlay throws.
+#   - angle-dx11 (Windows): only SkiaANGLEOverlay is built (GL/GLES2 on
+#     ANGLE over the WindowWin32 display backend's D3D11 device). The
+#     angle-enabled Skia libraries bundle ANGLE statically (its EGL/GLES2
+#     headers come from the angle2 checkout); the D3D11/DXGI/compiler import
+#     libraries the ANGLE device and the blit need come from purist_graphics
+#     (PUBLIC) — only d3dcompiler is added here (the blit pipeline compiles
+#     its shaders through it).
+#
+#   - gles (default on Linux/macOS hosts): only SkiaEGLOverlay is built
+#     (EGL/GLES2 through GrGLMakeAssembledGLESInterface). The gles Skia
+#     libraries have no Vulkan backend to drive, so SkiaVulkanOverlay is not
+#     built and the GraphicsBackend::Vulkan case of createSkiaOverlay throws.
 #
 # SkiaRasterOverlay is always built (CPU rendering, no GPU API).
 #
@@ -72,6 +86,23 @@ if(PURIST_SKIA_BACKEND STREQUAL "vulkan")
     # scene image + dma-buf export go through it.
     find_package(Vulkan REQUIRED)
     target_link_libraries(purist_graphics_skia PUBLIC Vulkan::Vulkan)
+elseif(PURIST_SKIA_BACKEND STREQUAL "angle-dx11")
+    target_sources(purist_graphics_skia PRIVATE
+        src/purist/graphics/skia/SkiaANGLEOverlay.cpp
+        src/purist/graphics/skia/SkiaANGLEOverlay.h
+    )
+    target_compile_definitions(purist_graphics_skia PRIVATE PURIST_SKIA_ANGLE=1)
+    # ANGLE's EGL/GLES2 headers (EGL/egl.h, EGL/eglext.h, EGL/eglext_angle.h,
+    # GLES2/gl2.h, GLES3/gl3.h): the angle2 checkout bundled with the Skia
+    # checkout. ANGLE's egl.h declares its API through the EGLAPI= macro —
+    # define it empty (the static libs carry no import decoration), exactly
+    # as libgamewindow's win32 layer does.
+    target_include_directories(purist_graphics_skia PRIVATE
+        ${SKIA_ROOT}/third_party/externals/angle2/include)
+    target_compile_definitions(purist_graphics_skia PRIVATE EGLAPI=)
+    # The shader compiler the ANGLE overlay's blit pipeline links through
+    # (d3d11/dxgi/dxguid come from purist_graphics, PUBLIC).
+    target_link_libraries(purist_graphics_skia PUBLIC d3dcompiler)
 else()
     target_sources(purist_graphics_skia PRIVATE
         src/purist/graphics/skia/SkiaEGLOverlay.cpp

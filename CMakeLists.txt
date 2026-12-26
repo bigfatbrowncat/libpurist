@@ -38,11 +38,15 @@ add_subdirectory(${purist_third_party}/embed-resource)
 # The skia submodule must be checked out (git submodule update --init in
 # third-party/skia-world) before configuring.
 #
-# PURIST_SKIA_BACKEND: the GPU backend of the Skia build (Linux only; build.py
-# ignores it elsewhere — macOS is Metal, Windows is GL via ANGLE). libpurist
-# renders through EGL/GLES2 (see libpurist_graphics), so the default is gles.
+# PURIST_SKIA_BACKEND: the GPU backend of the Skia build, defaulting to the
+# host's build.py default (vulkan on Linux, angle-dx11 on Windows, metal on
+# macOS); the other selectable values are the remaining backends of the same
+# host (Linux: gles). build.py rejects a backend that doesn't target this
+# host, and the out dir name mirrors build.py's out_rel_dir: the host default
+# keeps the plain static-{debug,release} name, any other backend gets a
+# -<backend> suffix.
 # SKIA_OUT_DIR: the skia-world out dir holding the Skia libraries. Defaults
-# to the repo's third-party/skia-world/out/static-{debug,release}(-gles);
+# to the repo's third-party/skia-world/out/static-{debug,release}(-<backend>);
 # when an explicit SKIA_OUT_DIR is passed, it is never built and must already
 # contain the libraries (they then serve every configuration), e.g.
 #   -DSKIA_OUT_DIR=/path/to/skia-world/out/static-release-gles
@@ -62,9 +66,20 @@ add_subdirectory(${purist_third_party}/embed-resource)
 set(SKIA_ROOT "${purist_third_party}/skia-world/skia")
 set(SKIA_WORLD_DIR "${purist_third_party}/skia-world")
 
-set(PURIST_SKIA_BACKEND "gles" CACHE STRING
-    "Skia GPU backend for the skia-world build (Linux: gles or vulkan; ignored elsewhere).")
-set_property(CACHE PURIST_SKIA_BACKEND PROPERTY STRINGS gles vulkan)
+# The host's build.py default backend (DEFAULT_BACKENDS in skia-world/build.py):
+# the plain out dir name belongs to it, and build.py errors on a backend that
+# doesn't target this host.
+if(WIN32)
+    set(_purist_skia_host_default "angle-dx11")
+elseif(APPLE)
+    set(_purist_skia_host_default "metal")
+else()
+    set(_purist_skia_host_default "vulkan")
+endif()
+
+set(PURIST_SKIA_BACKEND "${_purist_skia_host_default}" CACHE STRING
+    "Skia GPU backend for the skia-world build (Linux: vulkan or gles; Windows: angle-dx11; macOS: metal).")
+set_property(CACHE PURIST_SKIA_BACKEND PROPERTY STRINGS vulkan gles angle-dx11 metal)
 
 if(NOT EXISTS "${SKIA_ROOT}/BUILD.gn")
     message(FATAL_ERROR
@@ -116,10 +131,10 @@ function(_purist_skia_libs_from_list _dir _outvar)
 endfunction()
 
 # The out dir build.py uses for one configuration + backend (mirrors
-# build.py's out_rel_dir: the default backend keeps the plain name, any
-# other backend gets a -<backend> suffix).
+# build.py's out_rel_dir: the host's default backend keeps the plain name,
+# any other backend gets a -<backend> suffix).
 function(_purist_skia_out_dir _cfg _outvar)
-    if(PURIST_SKIA_BACKEND STREQUAL "vulkan")
+    if(PURIST_SKIA_BACKEND STREQUAL _purist_skia_host_default)
         set(_dir "${SKIA_WORLD_DIR}/out/static-${_cfg}")
     else()
         set(_dir "${SKIA_WORLD_DIR}/out/static-${_cfg}-${PURIST_SKIA_BACKEND}")
@@ -278,8 +293,14 @@ add_subdirectory(libpurist_input)
 add_subdirectory(libpurist_graphics)
 add_subdirectory(libpurist_graphics_skia)
 
-add_subdirectory(examples/blinking_screen)
-add_subdirectory(examples/text_input_skia)
+# The examples are Linux-oriented: blinking_screen renders through the
+# EGL/GLES2 stack (Windows has no GLES2 headers to compile it against), and
+# text_input_skia's runtime path is untested off Linux. Neither is part of
+# any platform's tetris build, so both are skipped on Windows for now.
+if(NOT WIN32)
+    add_subdirectory(examples/blinking_screen)
+    add_subdirectory(examples/text_input_skia)
+endif()
 
 # term_skia needs the libvterm third-party library (clone
 # https://github.com/neovim/libvterm into third-party/libvterm)

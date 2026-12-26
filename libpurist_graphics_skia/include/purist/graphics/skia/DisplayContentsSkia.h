@@ -75,6 +75,13 @@ public:
     std::shared_ptr<Mode> chooseMode(const std::list<std::shared_ptr<Mode>>& modes, bool supportsCustom) override;
     PresentedFrame takePresentedFrame() override;
 
+    // The WindowWin32 backend's native-graphics-context hook (see
+    // DisplayContentsHandler::setNativeGraphicsContext): forwarded to the
+    // ANGLE-over-D3D11 overlay (the only overlay that adopts one); a no-op
+    // for every other overlay.
+    void setNativeGraphicsContext(void* device, void* sceneTexture,
+                                  uint32_t width, uint32_t height) override;
+
 };
 
 }

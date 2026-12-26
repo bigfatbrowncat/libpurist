@@ -20,6 +20,7 @@ namespace purist::graphics::skia {
 class SkiaEGLOverlay;
 class SkiaRasterOverlay;
 class SkiaVulkanOverlay;
+class SkiaANGLEOverlay;
 
 class SkiaOverlay {
 private:
@@ -35,6 +36,10 @@ public:
 	virtual SkiaEGLOverlay* asEGLOverlay() = 0;
 	virtual SkiaRasterOverlay* asRasterOverlay() = 0;
 	virtual SkiaVulkanOverlay* asVulkanOverlay() = 0;
+	// The ANGLE-over-D3D11 overlay (Windows). Unlike the three above it is
+	// not pure: the other overlays simply do not adopt one (the default
+	// returns nullptr), so their classes need no override.
+	virtual SkiaANGLEOverlay* asANGLEOverlay() { return nullptr; }
 
 	void createFontMgr(const std::vector<Resource>& res);
 	sk_sp<SkFontMgr> getFontMgr() const { return fontMgr; }
@@ -47,11 +52,15 @@ public:
 /*
  * Creates a Skia overlay for the given graphics backend: a raster overlay
  * (CPU-rendered) for GraphicsBackend::Raster, an EGL/GLES2 overlay for
- * GraphicsBackend::GLES2 and a headless Vulkan overlay (offscreen scene
+ * GraphicsBackend::GLES2, a headless Vulkan overlay (offscreen scene
  * image + dma-buf frame export) for GraphicsBackend::Vulkan — the last one
  * only when Skia itself is Vulkan-enabled (PURIST_SKIA_BACKEND=vulkan);
- * the gles Skia libraries have no Vulkan backend to drive. D3D11 (Win32)
- * and Metal (macOS) overlays aren't implemented yet.
+ * the gles Skia libraries have no Vulkan backend to drive — and an
+ * ANGLE-over-D3D11 overlay for GraphicsBackend::D3D11 (only when Skia is
+ * built with the angle backend, PURIST_SKIA_BACKEND=angle-dx11; the ANGLE
+ * EGL stack over the display backend's ID3D11Device is built on the first
+ * setNativeGraphicsContext hook call, so the returned overlay starts
+ * uninited). The Metal (macOS) overlay isn't implemented yet.
  */
 std::shared_ptr<SkiaOverlay> createSkiaOverlay(GraphicsBackend backend);
 

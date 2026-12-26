@@ -37,7 +37,11 @@ else()
     )
 endif()
 
-find_package(PkgConfig REQUIRED)
+# pkg-config is a Unix tool; the Win32 build has neither it nor any of the
+# (commented-out) pkg_search_module results below to use.
+if(NOT WIN32)
+    find_package(PkgConfig REQUIRED)
+endif()
 # #pkg_search_module(EVDEV REQUIRED libevdev)
 # pkg_search_module(DRM REQUIRED libdrm)
 # pkg_search_module(GBM REQUIRED gbm)

@@ -5,6 +5,9 @@
 #ifdef PURIST_SKIA_VULKAN
 #include "SkiaVulkanOverlay.h"
 #endif
+#ifdef PURIST_SKIA_ANGLE
+#include "SkiaANGLEOverlay.h"
+#endif
 
 #include <include/core/SkTypeface.h>
 #include <include/core/SkSurface.h>
@@ -26,8 +29,14 @@
 //#include <include/ports/SkFontMgr_directory.h>
 #include <include/ports/SkFontMgr_data.h>
 
+// The GL entry-point prototypes: not needed here (this file only builds the
+// font manager), and on Windows the ANGLE headers stand in for the system
+// GLES2 ones — skip the include there (the angle branch of the CMakeLists
+// puts ANGLE's include dir on the path, but this file has no GL use at all).
+#ifndef _WIN32
 #define GL_GLEXT_PROTOTYPES 1
 #include <GLES2/gl2.h>
+#endif
 
 #include <string>
 #include <iostream>
@@ -42,9 +51,11 @@ std::shared_ptr<SkiaOverlay> createSkiaOverlay(GraphicsBackend backend) {
     case GraphicsBackend::Raster:
       return std::make_shared<SkiaRasterOverlay>();
     case GraphicsBackend::GLES2:
-#ifdef PURIST_SKIA_VULKAN
-      // A Vulkan-enabled Skia build has no GL code (skia_use_gl=false): the
-      // EGL overlay's Skia GL calls can't link.
+#if defined(PURIST_SKIA_VULKAN) || defined(PURIST_SKIA_ANGLE)
+      // A Vulkan-enabled Skia build has no GL code (skia_use_gl=false), and
+      // an angle-enabled build does not compile SkiaEGLOverlay (its GL path
+      // goes through ANGLE — see the D3D11 case below): the EGL overlay's
+      // Skia GL calls can't link.
       throw std::logic_error(
           "The GLES2 overlay requires a gles-enabled Skia build "
           "(PURIST_SKIA_BACKEND=gles)");
@@ -63,9 +74,21 @@ std::shared_ptr<SkiaOverlay> createSkiaOverlay(GraphicsBackend backend) {
           "(PURIST_SKIA_BACKEND=vulkan)");
 #endif
     case GraphicsBackend::D3D11:
-      // A D3D11 Skia overlay isn't implemented on Win32 yet.
-      // Planned: a GrDirectContext assembled from the ID3D11Device.
-      throw std::logic_error("A D3D11 Skia overlay isn't implemented on Win32 yet");
+#ifdef PURIST_SKIA_ANGLE
+      // The ANGLE-over-D3D11 overlay: created uninited — the WindowWin32
+      // display backend adopts it through the setNativeGraphicsContext hook
+      // once it has created the D3D11 device + the scene texture (the first
+      // hook call builds the ANGLE EGL stack over the device and binds the
+      // pbuffer; see SkiaANGLEOverlay).
+      return std::make_shared<SkiaANGLEOverlay>();
+#else
+      // The ANGLE overlay needs an angle-enabled Skia build: configure with
+      // -DPURIST_SKIA_BACKEND=angle-dx11 (the vulkan/gles Skia libraries
+      // have no ANGLE backend to drive).
+      throw std::logic_error(
+          "A D3D11 Skia overlay requires an angle-enabled Skia build "
+          "(PURIST_SKIA_BACKEND=angle-dx11)");
+#endif
     case GraphicsBackend::Metal:
       // A Metal Skia overlay isn't implemented on macOS yet.
       // Planned: a GrDirectContext assembled from the MTLDevice.

@@ -3,15 +3,19 @@
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Globally adding libasan for debug builds
+# Globally adding libasan for debug builds (GCC/Clang flags — MSVC has no
+# -fsanitize/-fno-omit-frame-pointer equivalents; the MSVC debug build runs
+# unsanitized).
 #add_compile_options($<$<CONFIG:DEBUG>:-fsanitize=address,undefined>)
-add_compile_options($<$<CONFIG:DEBUG>:-fsanitize=undefined>)
-add_compile_options($<$<CONFIG:DEBUG>:-fsanitize-recover=all>)
-add_compile_options($<$<CONFIG:DEBUG>:-fno-omit-frame-pointer>)
-#add_link_options($<$<CONFIG:DEBUG>:-fsanitize=address,undefined>)
-add_link_options($<$<CONFIG:DEBUG>:-fsanitize=undefined>)
-add_link_options($<$<CONFIG:DEBUG>:-fsanitize-recover=all>)
-add_link_options($<$<CONFIG:DEBUG>:-fno-omit-frame-pointer>)
+if(NOT MSVC)
+    add_compile_options($<$<CONFIG:DEBUG>:-fsanitize=undefined>)
+    add_compile_options($<$<CONFIG:DEBUG>:-fsanitize-recover=all>)
+    add_compile_options($<$<CONFIG:DEBUG>:-fno-omit-frame-pointer>)
+    #add_link_options($<$<CONFIG:DEBUG>:-fsanitize=address,undefined>)
+    add_link_options($<$<CONFIG:DEBUG>:-fsanitize=undefined>)
+    add_link_options($<$<CONFIG:DEBUG>:-fsanitize-recover=all>)
+    add_link_options($<$<CONFIG:DEBUG>:-fno-omit-frame-pointer>)
+endif()
 
 # Making strict build checks everywhere
 #add_compile_options(-Wall -Wno-attributes -Werror)
@@ -19,10 +23,19 @@ add_link_options($<$<CONFIG:DEBUG>:-fno-omit-frame-pointer>)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Disabling RTTI globally, because Skia is built without it
-add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+# Disabling RTTI globally, because Skia is built without it (Skia's own gn
+# build uses /GR- on Windows — the same setting).
+if(MSVC)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/GR->)
+else()
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+endif()
 
-add_compile_definitions($<$<CONFIG:DEBUG>:-DSK_TRIVIAL_ABI=[[clang::trivial_abi]]>)
+# A clang-only attribute; MSVC skips it — Skia's SkAttributes.h falls back to
+# an empty SK_TRIVIAL_ABI when it isn't predefined.
+if(NOT MSVC)
+    add_compile_definitions($<$<CONFIG:DEBUG>:-DSK_TRIVIAL_ABI=[[clang::trivial_abi]]>)
+endif()
 
 #add_compile_definitions(-DSK_DEBUG)
 

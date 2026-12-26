@@ -5,6 +5,9 @@
 
 #include "SkiaRasterOverlay.h"
 #include "SkiaEGLOverlay.h"
+#ifdef PURIST_SKIA_ANGLE
+#include "SkiaANGLEOverlay.h"
+#endif
 #ifdef PURIST_SKIA_VULKAN
 #include "SkiaVulkanOverlay.h"
 #endif
@@ -30,7 +33,20 @@ void DisplayContentsHandlerForSkia::drawIntoBuffer(std::shared_ptr<Display> disp
     int tw = target->getWidth(), th = target->getHeight();
 
     bool refreshed;
-#ifdef PURIST_SKIA_VULKAN
+#if defined(PURIST_SKIA_ANGLE)
+    // An angle-enabled Skia build (Windows): only the ANGLE and Raster
+    // overlays exist (createSkiaOverlay(GLES2/Vulkan) throws). The
+    // ANGLE-over-D3D11 overlay renders into the scene texture the
+    // WindowWin32 backend owns (an EGL pbuffer wrapped over it, adopted
+    // through setNativeGraphicsContext); the target surface only reports
+    // the scene texture's size, its mapped buffer is null.
+    if (auto* angleOverlay = skiaOverlay->asANGLEOverlay()) {
+        refreshed = angleOverlay->updateBuffer(tw, th);
+    } else {
+        auto* rasterOverlay = skiaOverlay->asRasterOverlay();
+        refreshed = rasterOverlay->updateBuffer(tw, th, target->getMappedBuffer());
+    }
+#elif defined(PURIST_SKIA_VULKAN)
     // A Vulkan-enabled Skia build (skia_use_gl=false) has no GL code: only
     // the Vulkan and the Raster overlays exist (createSkiaOverlay(GLES2)
     // throws). The Vulkan overlay renders offscreen (its own scene image,
@@ -43,6 +59,8 @@ void DisplayContentsHandlerForSkia::drawIntoBuffer(std::shared_ptr<Display> disp
         refreshed = rasterOverlay->updateBuffer(tw, th, target->getMappedBuffer());
     }
 #else
+    // A gles-enabled Skia build: only the EGL and the Raster overlays exist
+    // (createSkiaOverlay(Vulkan) throws).
     if (!target->getMappedBuffer()) {
         auto* eglOverlay = skiaOverlay->asEGLOverlay();
         refreshed = eglOverlay->updateBuffer(tw, th);
@@ -95,6 +113,24 @@ PresentedFrame DisplayContentsHandlerForSkia::takePresentedFrame() {
     }
 #endif
     return PresentedFrame();
+}
+
+void DisplayContentsHandlerForSkia::setNativeGraphicsContext(void* device, void* sceneTexture,
+                                                             uint32_t width, uint32_t height) {
+    // The WindowWin32 backend's native-graphics-context hook: only the
+    // ANGLE-over-D3D11 overlay adopts one (it builds its EGL stack over the
+    // device and wraps the scene texture in an EGL pbuffer); every other
+    // overlay renders without a native context and the hook is a no-op.
+#if defined(PURIST_SKIA_ANGLE)
+    if (auto* angleOverlay = skiaOverlay->asANGLEOverlay()) {
+        angleOverlay->setNativeSceneTexture(
+            static_cast<ID3D11Device*>(device),
+            static_cast<ID3D11Texture2D*>(sceneTexture),
+            width, height);
+    }
+#else
+    (void)device; (void)sceneTexture; (void)width; (void)height;
+#endif
 }
 
 }

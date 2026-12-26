@@ -48,6 +48,29 @@ public:
     virtual std::string title() { return ""; }
 
     /*
+        Called by the WindowWin32 backend once it has created (and, on a
+        resize, re-created) its D3D11 device and the full-window scene
+        texture, and before the first drawIntoBuffer: a contents handler that
+        renders through a native graphics stack over those can adopt them here
+        (the ANGLE-over-D3D11 Skia overlay builds its EGL stack over the device
+        and wraps the scene texture in an EGL pbuffer).
+
+        device is the backend's ID3D11Device, sceneTexture its ID3D11Texture2D
+        (the scene render target / the blit's source); width/height are the
+        scene texture's size in device pixels. Called again (re-point) whenever
+        the scene texture is re-created, so the handler must release whatever it
+        took from the previous call before adopting the new one.
+
+        The default is a no-op: the Raster / GLES2 / Vulkan / Metal overlays do
+        not need a native context (they render into the target themselves or
+        offscreen).
+    */
+    virtual void setNativeGraphicsContext(void* device, void* sceneTexture,
+                                          uint32_t width, uint32_t height) {
+        (void)device; (void)sceneTexture; (void)width; (void)height;
+    }
+
+    /*
         The user implementation should return the graphics mode to use.
 
         supportsCustom == false (the BareKMSDRM platform): the modes list

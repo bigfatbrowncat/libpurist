@@ -1,5 +1,7 @@
 #include "EventLoopWin32.h"
 
+#include <purist/Platform.h>
+
 #include <iostream>
 
 namespace purist {

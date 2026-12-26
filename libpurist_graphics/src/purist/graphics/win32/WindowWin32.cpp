@@ -153,6 +153,10 @@ std::wstring toWide(const char* s) {
     return w;
 }
 
+std::wstring toWide(const std::string& s) {
+    return toWide(s.c_str());
+}
+
 // Per-Monitor V2 DPI awareness (libgamewindow's uiInit): the window, the swap
 // chain and the scene texture are sized in real device pixels (no virtualized
 // scaling). SetProcessDpiAwarenessContext is Windows 10 1703+; fall back to the
@@ -200,7 +204,11 @@ struct WindowWin32::Impl {
     // events through (libpurist's KeyboardHandler callbacks take a Keyboard&).
     purist::input::Keyboard keyboard;
 
-    std::shared_ptr<Display> display;
+    // The concrete display type (as the GTK4 backend keeps its GTK4Display):
+    // init() sets the negotiated mode through Win32Display::setMode, which the
+    // Display base does not declare — a windowed backend isn't fixed to a
+    // hardware mode.
+    std::shared_ptr<Win32Display> display;
     std::shared_ptr<TargetSurface> targetSurface;
 
     HWND hwnd = nullptr;
@@ -309,6 +317,28 @@ struct WindowWin32::Impl {
     void onWndKeyDown(WPARAM vk);
     void onWndKeyUp(WPARAM vk);
     void onWndKillFocus();
+};
+
+// ---------------------------------------------------------------------------
+//  Win32TargetSurface
+// ---------------------------------------------------------------------------
+// The target the contents handler draws into. The ANGLE overlay renders into the
+// scene texture the backend owns (not into a CPU-mapped buffer), so this surface
+// only reports the scene texture's size/stride; getMappedBuffer() is null (the
+// overlay ignores the target's contents).
+// Defined here rather than at the bottom of the file: Impl::init() constructs
+// it, and a class must be complete at its point of use.
+class Win32TargetSurface : public TargetSurface {
+public:
+    explicit Win32TargetSurface(WindowWin32::Impl* impl) : m_impl(impl) {}
+    uint32_t getWidth() const override { return m_impl->sceneW; }
+    uint32_t getHeight() const override { return m_impl->sceneH; }
+    uint32_t getStride() const override { return m_impl->sceneW * 4; }
+    uint32_t getNativeHandle() const override { return 0; }
+    NativeHandleType getNativeHandleType() const override { return NativeHandleType::None; }
+    uint8_t* getMappedBuffer() const override { return nullptr; }
+private:
+    WindowWin32::Impl* m_impl;
 };
 
 // The single window's Impl (wndProc reaches it through this; single window,
@@ -1247,26 +1277,6 @@ void WindowWin32::Impl::pumpFrame() {
     const ULONGLONG now = GetTickCount64();
     if (now < deadline) Sleep((DWORD)(deadline - now));
 }
-
-// ---------------------------------------------------------------------------
-//  Win32TargetSurface
-// ---------------------------------------------------------------------------
-// The target the contents handler draws into. The ANGLE overlay renders into the
-// scene texture the backend owns (not into a CPU-mapped buffer), so this surface
-// only reports the scene texture's size/stride; getMappedBuffer() is null (the
-// overlay ignores the target's contents).
-class Win32TargetSurface : public TargetSurface {
-public:
-    explicit Win32TargetSurface(WindowWin32::Impl* impl) : m_impl(impl) {}
-    uint32_t getWidth() const override { return m_impl->sceneW; }
-    uint32_t getHeight() const override { return m_impl->sceneH; }
-    uint32_t getStride() const override { return m_impl->sceneW * 4; }
-    uint32_t getNativeHandle() const override { return 0; }
-    NativeHandleType getNativeHandleType() const override { return NativeHandleType::None; }
-    uint8_t* getMappedBuffer() const override { return nullptr; }
-private:
-    WindowWin32::Impl* m_impl;
-};
 
 // ---------------------------------------------------------------------------
 //  Win32Mode / Win32Display

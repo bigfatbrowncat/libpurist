@@ -4,6 +4,11 @@
 #include "global_init.h"
 
 void fix_ld_library_path() {
+#if defined(_WIN32)
+    // LD_LIBRARY_PATH is the POSIX dynamic linker's search path; Windows has
+    // no equivalent (the executable's directory and PATH locate the DLLs).
+    // Nothing to do.
+#else
     const char* LDLP = "LD_LIBRARY_PATH";
 
     std::string arch;
@@ -26,5 +31,5 @@ void fix_ld_library_path() {
     } else {
         setenv(LDLP, (std::string(e) + ":" + new_path).c_str(), true);
     }
-
+#endif
 }

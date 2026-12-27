@@ -88,7 +88,6 @@ namespace purist::graphics {
 namespace {
 
 constexpr const wchar_t* kClassName = L"TetrisNoFlickerWindow";
-constexpr UINT kResizeTestTimer = 1;
 // POC: INTEL_VENDOR_ID.
 constexpr UINT kIntelVendorId = 0x8086;
 // The default window/scene size (the contents handler may propose another via
@@ -272,7 +271,6 @@ struct WindowWin32::Impl {
     std::set<UINT> heldKeys;
 
     bool d3dDead = false;           // device lost: stop rendering / presenting
-    int resizeTestStep = -1;        // TETRIS_RESIZE_TEST (>= 0 while active)
 
     explicit Impl(std::shared_ptr<DisplayContentsHandler> contents,
                   std::shared_ptr<purist::input::KeyboardHandler> keyboardHandler);
@@ -309,9 +307,6 @@ struct WindowWin32::Impl {
     // The frame pump (the libgamewindow uiPumpEvents role) and the frame drive.
     void pumpFrame();
     void driveFrame();
-
-    // TEMP-TEST resize hook.
-    void resizeTestTick();
 
     // Key delivery (the GTK4 callback pattern).
     void onWndKeyDown(WPARAM vk);
@@ -362,9 +357,6 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_KILLFOCUS:
             if (self != nullptr) self->onWndKillFocus();
             break;
-        case WM_TIMER:
-            if (wParam == kResizeTestTimer && self != nullptr) self->resizeTestTick();
-            return 0;
 
         case WM_CLOSE:
             // Q / Esc / the window close button (Alt+F4): do not destroy the
@@ -573,24 +565,12 @@ void WindowWin32::Impl::init() {
         throw std::runtime_error("WindowWin32: DirectComposition binding failed");
     }
 
-    // TEMP-TEST (mirrors the GTK4 backend): TETRIS_RESIZE_TEST grows the window
-    // 640->1240 in steps (like a drag), then maximizes (big grow) and restores
-    // (big shrink back) to exercise both directions.
-    if (std::getenv("TETRIS_RESIZE_TEST") != nullptr) {
-        resizeTestStep = 0;
-        SetTimer(hwnd, kResizeTestTimer, 100, nullptr);
-    }
-
     // ShowWindow is deferred to the first pumpFrame (the first frame is presented
     // there, before the window becomes visible).
 }
 
 void WindowWin32::Impl::shutdown() {
     if (hwnd != nullptr) {
-        if (resizeTestStep >= 0) {
-            KillTimer(hwnd, kResizeTestTimer);
-            resizeTestStep = -1;
-        }
         // WM_DESTROY (dispatched inside DestroyWindow) unbinds the
         // DirectComposition context.
         DestroyWindow(hwnd);
@@ -1114,29 +1094,6 @@ void WindowWin32::Impl::releaseD3D() {
     scW = 0; scH = 0;
     sceneW = 0; sceneH = 0;
     d3dDead = true;
-}
-
-// TEMP-TEST (mirrors the GTK4 backend): TETRIS_RESIZE_TEST grows the window
-// 640->1240 in steps (like a drag), then maximizes (big grow) and restores
-// (big shrink back) to exercise both directions.
-void WindowWin32::Impl::resizeTestTick() {
-    int step = resizeTestStep;
-    switch (step) {
-        case 25:  ShowWindow(hwnd, SW_MAXIMIZE); break;  // big grow
-        case 27:  ShowWindow(hwnd, SW_RESTORE); break;   // big shrink back
-        default:
-            if (step >= 0 && step <= 23) {
-                const int size = 640 + step * 600 / 23;
-                RECT rc = {};
-                GetWindowRect(hwnd, &rc);
-                SetWindowPos(hwnd, nullptr, rc.left, rc.top, size, size,
-                             SWP_NOZORDER | SWP_NOACTIVATE);
-            }
-    }
-    if (++resizeTestStep > 28) {
-        resizeTestStep = -1;
-        KillTimer(hwnd, kResizeTestTimer);
-    }
 }
 
 // --- Key delivery (the GTK4 callback pattern) -------------------------------

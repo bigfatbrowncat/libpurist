@@ -219,7 +219,6 @@ struct GTK4DisplayBackend::Impl {
     bool quitRequested = false;           // the window's close button was hit
 
     guint framePumpSourceId = 0;
-    guint resizeTestSourceId = 0;
 
     std::shared_ptr<GTK4Display> display;
     std::shared_ptr<TargetSurface> target;
@@ -339,40 +338,6 @@ gboolean onKeyReleased(GtkEventControllerKey* ctrl, guint keyval, guint code,
         self->heldKeys.erase(keyval);
     }
     return TRUE;
-}
-
-// TEMP-TEST: TETRIS_RESIZE_TEST grows the window 640->1240 in steps (like a
-// drag), releases the constraint, then maximizes (big grow) and unmaximizes
-// (big shrink back) to exercise both directions. (Flagged for later removal.)
-gboolean resizeTestTick(gpointer user) {
-    (void)user;
-    static int step = 0;
-    auto* self = static_cast<GTK4DisplayBackend::Impl*>(user);
-    GtkWindow* win = GTK_WINDOW(self->win);
-    switch (step) {
-        case 24:
-            gtk_widget_set_size_request(GTK_WIDGET(win), -1, -1);  // release the constraint
-            break;
-        case 25:
-            gtk_window_maximize(win);                  // big grow
-            break;
-        case 27:
-            gtk_window_unmaximize(win);                // big shrink
-            break;
-        default:
-            if (step < 24) {
-                const int t = step * 600 / 23;
-                gtk_widget_set_size_request(GTK_WIDGET(win), 640 + t, 640 + t);
-            }
-            break;
-    }
-    step++;
-    if (step <= 28)
-        return G_SOURCE_CONTINUE;
-    // Self-destroying: clear the id so shutdown() doesn't g_source_remove() a
-    // dead source (GLib logs a critical for unknown ids).
-    self->resizeTestSourceId = 0;
-    return G_SOURCE_REMOVE;
 }
 
 // Frame pump: GtkGLArea emits "render" only when the widget is drawn, and a
@@ -627,9 +592,6 @@ void GTK4DisplayBackend::Impl::init() {
         }
     }
 
-    if (g_getenv("TETRIS_RESIZE_TEST"))
-        resizeTestSourceId = g_timeout_add(100, resizeTestTick, this);
-
     // The continuous frame pump (see framePumpTick).
     framePumpSourceId = g_timeout_add(16, framePumpTick, this);
 
@@ -645,15 +607,10 @@ void GTK4DisplayBackend::Impl::shutdown() {
         return;
     shutdownDone = true;
 
-    // Remove the timers (the resize test zeroes its own id when it
-    // self-destroys, so only the frame pump is ever removed here).
+    // Remove the frame pump timer.
     if (framePumpSourceId != 0) {
         g_source_remove(framePumpSourceId);
         framePumpSourceId = 0;
-    }
-    if (resizeTestSourceId != 0) {
-        g_source_remove(resizeTestSourceId);
-        resizeTestSourceId = 0;
     }
 
     if (frameClock != nullptr) {

@@ -53,6 +53,18 @@ public:
         std::shared_ptr<purist::graphics::Display> display,
         std::shared_ptr<SkiaOverlay> skiaOverlay) { return DisplayOrientation::HORIZONTAL; }
 
+    /*
+        The display backend's frame-sync notification (the WindowCocoa
+        backend calls it synchronously from windowDidResize and at the end
+        of every event-loop pump): the threaded-mode frontend uses it to
+        drive its synchronous-resize repaint (present the new-size frame
+        from the resize CATransaction). The default is a no-op — the
+        callback-mode platforms pull the size themselves.
+    */
+    virtual void onFrameSync(uint32_t w, uint32_t h) {
+        (void)w; (void)h;
+    }
+
     virtual void drawIntoSurface(
         std::shared_ptr<purist::graphics::Display> display, 
         std::shared_ptr<SkiaOverlay> skiaOverlay,
@@ -77,10 +89,15 @@ public:
 
     // The WindowWin32 backend's native-graphics-context hook (see
     // DisplayContentsHandler::setNativeGraphicsContext): forwarded to the
-    // ANGLE-over-D3D11 overlay (the only overlay that adopts one); a no-op
-    // for every other overlay.
+    // ANGLE-over-D3D11 overlay (Windows) / the Metal overlay (macOS) — the
+    // only overlays that adopt one; a no-op for every other overlay.
     void setNativeGraphicsContext(void* device, void* sceneTexture,
                                   uint32_t width, uint32_t height) override;
+
+    // The WindowCocoa backend's frame-sync hook (windowDidResize + every
+    // pump): forwarded to the user handler (the threaded-mode frontend's
+    // synchronous-resize repaint; the user default is a no-op).
+    void onFrameSync(uint32_t w, uint32_t h) override;
 
 };
 

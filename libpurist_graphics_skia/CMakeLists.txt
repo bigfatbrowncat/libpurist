@@ -67,7 +67,14 @@ endif()
 #     (PUBLIC) — only d3dcompiler is added here (the blit pipeline compiles
 #     its shaders through it).
 #
-#   - gles (default on Linux/macOS hosts): only SkiaEGLOverlay is built
+#   - metal (macOS): only SkiaMetalOverlay is built (the GrDirectContext over
+#     the WindowCocoa display backend's CAMetalLayer: the per-frame drawable
+#     wrap, the synchronous-resize handshake and the screenshot readback).
+#     The metal-enabled Skia libraries have no Vulkan/GL backend to drive, so
+#     the other overlay cases of createSkiaOverlay throw (PURIST_SKIA_METAL
+#     is defined for the library's own sources).
+#
+#   - gles (default on Linux hosts): only SkiaEGLOverlay is built
 #     (EGL/GLES2 through GrGLMakeAssembledGLESInterface). The gles Skia
 #     libraries have no Vulkan backend to drive, so SkiaVulkanOverlay is not
 #     built and the GraphicsBackend::Vulkan case of createSkiaOverlay throws.
@@ -103,6 +110,21 @@ elseif(PURIST_SKIA_BACKEND STREQUAL "angle-dx11")
     # The shader compiler the ANGLE overlay's blit pipeline links through
     # (d3d11/dxgi/dxguid come from purist_graphics, PUBLIC).
     target_link_libraries(purist_graphics_skia PUBLIC d3dcompiler)
+elseif(PURIST_SKIA_BACKEND STREQUAL "metal")
+    target_sources(purist_graphics_skia PRIVATE
+        include/purist/graphics/skia/SkiaMetalOverlay.h
+        src/purist/graphics/skia/SkiaMetalOverlay.mm
+    )
+    target_compile_definitions(purist_graphics_skia PRIVATE PURIST_SKIA_METAL=1)
+    # The CAMetalLayer presentation path (SkiaMetalOverlay.mm): Metal +
+    # QuartzCore (CAMetalLayer, CACurrentMediaTime). Cocoa comes from
+    # purist_graphics (PUBLIC). No -fobjc-arc anywhere: the overlay is MRC
+    # (the explicit retain/release ledger mirrors libgamewindow's
+    # platform/cocoa/renderer.mm).
+    target_link_libraries(purist_graphics_skia PUBLIC
+        "-framework Metal"
+        "-framework QuartzCore"
+    )
 else()
     target_sources(purist_graphics_skia PRIVATE
         src/purist/graphics/skia/SkiaEGLOverlay.cpp

@@ -21,6 +21,7 @@ class SkiaEGLOverlay;
 class SkiaRasterOverlay;
 class SkiaVulkanOverlay;
 class SkiaANGLEOverlay;
+class SkiaMetalOverlay;
 
 class SkiaOverlay {
 private:
@@ -40,6 +41,9 @@ public:
 	// not pure: the other overlays simply do not adopt one (the default
 	// returns nullptr), so their classes need no override.
 	virtual SkiaANGLEOverlay* asANGLEOverlay() { return nullptr; }
+	// The Metal overlay (macOS) — the same non-pure pattern (the default
+	// returns nullptr; only SkiaMetalOverlay adopts one).
+	virtual SkiaMetalOverlay* asMetalOverlay() { return nullptr; }
 
 	void createFontMgr(const std::vector<Resource>& res);
 	sk_sp<SkFontMgr> getFontMgr() const { return fontMgr; }
@@ -60,7 +64,11 @@ public:
  * built with the angle backend, PURIST_SKIA_BACKEND=angle-dx11; the ANGLE
  * EGL stack over the display backend's ID3D11Device is built on the first
  * setNativeGraphicsContext hook call, so the returned overlay starts
- * uninited). The Metal (macOS) overlay isn't implemented yet.
+ * uninited) — and a Metal overlay for GraphicsBackend::Metal (only when
+ * Skia is built with the metal backend, PURIST_SKIA_BACKEND=metal; the
+ * WindowCocoa backend adopts it through the setNativeGraphicsContext hook —
+ * the device + the NSView — and the game thread's init() builds the Metal
+ * stack, so the returned overlay starts uninited too).
  */
 std::shared_ptr<SkiaOverlay> createSkiaOverlay(GraphicsBackend backend);
 

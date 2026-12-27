@@ -8,6 +8,13 @@
 #ifdef PURIST_SKIA_ANGLE
 #include "SkiaANGLEOverlay.h"
 #endif
+#ifdef PURIST_SKIA_METAL
+// The public header lives in include/purist/graphics/skia/ (the frontend's
+// Renderer drives the overlay directly) — the canonical path, like the
+// SkiaOverlay.h include above (the private sibling overlays' headers sit
+// next to this .cpp, so their quoted includes resolve).
+#include <purist/graphics/skia/SkiaMetalOverlay.h>
+#endif
 
 #include <include/core/SkTypeface.h>
 #include <include/core/SkSurface.h>
@@ -31,9 +38,10 @@
 
 // The GL entry-point prototypes: not needed here (this file only builds the
 // font manager), and on Windows the ANGLE headers stand in for the system
-// GLES2 ones — skip the include there (the angle branch of the CMakeLists
-// puts ANGLE's include dir on the path, but this file has no GL use at all).
-#ifndef _WIN32
+// GLES2 ones while macOS has no GLES2 system headers at all — skip the
+// include there (the angle branch of the CMakeLists puts ANGLE's include dir
+// on the path, but this file has no GL use at all).
+#if !defined(_WIN32) && !defined(__APPLE__)
 #define GL_GLEXT_PROTOTYPES 1
 #include <GLES2/gl2.h>
 #endif
@@ -90,9 +98,21 @@ std::shared_ptr<SkiaOverlay> createSkiaOverlay(GraphicsBackend backend) {
           "(PURIST_SKIA_BACKEND=angle-dx11)");
 #endif
     case GraphicsBackend::Metal:
-      // A Metal Skia overlay isn't implemented on macOS yet.
-      // Planned: a GrDirectContext assembled from the MTLDevice.
-      throw std::logic_error("A Metal Skia overlay isn't implemented on macOS yet");
+#ifdef PURIST_SKIA_METAL
+      // The Metal overlay (macOS): created uninited — the WindowCocoa
+      // display backend adopts it through the setNativeGraphicsContext hook
+      // (the id<MTLDevice> + the NSView; the game thread's init() builds the
+      // command queue + the GrDirectContext over the CAMetalLayer — see
+      // SkiaMetalOverlay).
+      return std::make_shared<SkiaMetalOverlay>();
+#else
+      // The Metal overlay needs a metal-enabled Skia build: configure with
+      // -DPURIST_SKIA_BACKEND=metal (the vulkan/gles/angle Skia libraries
+      // have no Metal backend to drive).
+      throw std::logic_error(
+          "A Metal Skia overlay requires a metal-enabled Skia build "
+          "(PURIST_SKIA_BACKEND=metal)");
+#endif
   }
   throw std::logic_error("Unknown graphics backend");
 }

@@ -11,6 +11,11 @@
 #ifdef PURIST_SKIA_VULKAN
 #include "SkiaVulkanOverlay.h"
 #endif
+#ifdef PURIST_SKIA_METAL
+// The complete type for setNativeGraphicsContext's metal branch below (the
+// overlay is only forward-declared in SkiaOverlay.h); the public header.
+#include <purist/graphics/skia/SkiaMetalOverlay.h>
+#endif
 
 #include <include/core/SkCanvas.h>
 
@@ -27,6 +32,13 @@ std::shared_ptr<SkiaOverlay> DisplayContentsHandlerForSkia::getSkiaOverlay() con
 
 std::string DisplayContentsHandlerForSkia::title() {
     return userContentsHandler->title();
+}
+
+void DisplayContentsHandlerForSkia::onFrameSync(uint32_t w, uint32_t h) {
+    // The WindowCocoa backend's frame-sync hook (windowDidResize + every
+    // pump): forwarded to the user handler (the threaded-mode frontend's
+    // synchronous-resize repaint); the user default is a no-op.
+    userContentsHandler->onFrameSync(w, h);
 }
 
 void DisplayContentsHandlerForSkia::drawIntoBuffer(std::shared_ptr<Display> display, std::shared_ptr<TargetSurface> target) {
@@ -58,6 +70,14 @@ void DisplayContentsHandlerForSkia::drawIntoBuffer(std::shared_ptr<Display> disp
         auto* rasterOverlay = skiaOverlay->asRasterOverlay();
         refreshed = rasterOverlay->updateBuffer(tw, th, target->getMappedBuffer());
     }
+#elif defined(PURIST_SKIA_METAL)
+    // A Metal-enabled Skia build (macOS): the threaded mode never draws
+    // through this callback — the game thread renders straight into the
+    // CAMetalLayer's per-frame drawable (see SkiaMetalOverlay). drawIntoBuffer
+    // stays dead code that must COMPILE: throw if it is ever reached.
+    throw std::logic_error(
+        "drawIntoBuffer is not used by the macOS threaded mode "
+        "(the Metal overlay presents its own drawables)");
 #else
     // A gles-enabled Skia build: only the EGL and the Raster overlays exist
     // (createSkiaOverlay(Vulkan) throws).
@@ -117,16 +137,24 @@ PresentedFrame DisplayContentsHandlerForSkia::takePresentedFrame() {
 
 void DisplayContentsHandlerForSkia::setNativeGraphicsContext(void* device, void* sceneTexture,
                                                              uint32_t width, uint32_t height) {
-    // The WindowWin32 backend's native-graphics-context hook: only the
-    // ANGLE-over-D3D11 overlay adopts one (it builds its EGL stack over the
-    // device and wraps the scene texture in an EGL pbuffer); every other
-    // overlay renders without a native context and the hook is a no-op.
+    // The display backend's native-graphics-context hook: the ANGLE-over-
+    // D3D11 overlay (WindowWin32) and the Metal overlay (WindowCocoa) adopt
+    // one; every other overlay renders without a native context and the hook
+    // is a no-op.
 #if defined(PURIST_SKIA_ANGLE)
     if (auto* angleOverlay = skiaOverlay->asANGLEOverlay()) {
         angleOverlay->setNativeSceneTexture(
             static_cast<ID3D11Device*>(device),
             static_cast<ID3D11Texture2D*>(sceneTexture),
             width, height);
+    }
+#elif defined(PURIST_SKIA_METAL)
+    // The WindowCocoa backend's hook: the Metal overlay adopts the
+    // id<MTLDevice> + the NSView (it derives its CAMetalLayer + NSWindow
+    // from there in its own GAME-thread init — the Metal stack is built
+    // there, never here; see SkiaMetalOverlay::init).
+    if (auto* metalOverlay = skiaOverlay->asMetalOverlay()) {
+        metalOverlay->setNativeSceneView(device, sceneTexture, width, height);
     }
 #else
     (void)device; (void)sceneTexture; (void)width; (void)height;

@@ -4,6 +4,13 @@ include(globals.cmake)
 
 project(purist)
 
+# The WindowCocoa display backend (macOS) is an Objective-C++ source (.mm):
+# enable the OBJCXX language on Apple hosts (the tetris root enables it the
+# same way for its own build of this tree).
+if(APPLE)
+    enable_language(OBJCXX)
+endif()
+
 set(purist_third_party "${purist_SOURCE_DIR}/third-party")
 
 # Optional prebuilt third-party prefix (mesa/libdrm/libevdev...).
@@ -294,10 +301,11 @@ add_subdirectory(libpurist_graphics)
 add_subdirectory(libpurist_graphics_skia)
 
 # The examples are Linux-oriented: blinking_screen renders through the
-# EGL/GLES2 stack (Windows has no GLES2 headers to compile it against), and
-# text_input_skia's runtime path is untested off Linux. Neither is part of
-# any platform's tetris build, so both are skipped on Windows for now.
-if(NOT WIN32)
+# EGL/GLES2 stack (Windows has no GLES2 headers to compile it against, and
+# macOS has none at all), and text_input_skia's runtime path is untested off
+# Linux. Neither is part of any platform's tetris build, so both are skipped
+# on Windows/macOS for now.
+if(NOT WIN32 AND NOT APPLE)
     add_subdirectory(examples/blinking_screen)
     add_subdirectory(examples/text_input_skia)
 endif()

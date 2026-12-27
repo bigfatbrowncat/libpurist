@@ -41,8 +41,23 @@ target_include_directories(purist_graphics_skia PUBLIC
 # zlib; there is no pthread).
 target_link_libraries(purist_graphics_skia PUBLIC 
     purist_graphics
-    ${SKIA_LINK_LIBS}
 )
+# The Skia static libraries are custom-command outputs (the skia-world stage
+# builds them). Under the Unix Makefiles generator a bare .a path in
+# target_link_libraries becomes a file prerequisite of the final executable,
+# but its producing rule lives in another directory's makefile and is not
+# loaded when make resolves the link, so the first link dies with
+# "No rule to make target .../lib<skia>.a". Passing the same paths as link
+# OPTIONS keeps them off CMake's file-dependency graph; the top-level
+# add_dependencies(tetris skia-world) orders the Skia build instead (the macOS
+# linker resolves the archives regardless of their position on the line). The
+# Ninja / VS generators carry the per-file rules (or project references) to
+# track these as libraries and keep the usual form.
+if(CMAKE_GENERATOR MATCHES "Makefiles")
+    target_link_options(purist_graphics_skia PUBLIC ${SKIA_LINK_LIBS})
+else()
+    target_link_libraries(purist_graphics_skia PUBLIC ${SKIA_LINK_LIBS})
+endif()
 if(NOT WIN32)
     target_link_libraries(purist_graphics_skia PUBLIC 
         z
@@ -67,7 +82,14 @@ endif()
 #     (PUBLIC) — only d3dcompiler is added here (the blit pipeline compiles
 #     its shaders through it).
 #
-#   - gles (default on Linux/macOS hosts): only SkiaEGLOverlay is built
+#   - metal (macOS): only SkiaMetalOverlay is built (the GrDirectContext over
+#     the WindowCocoa display backend's CAMetalLayer: the per-frame drawable
+#     wrap, the synchronous-resize handshake and the screenshot readback).
+#     The metal-enabled Skia libraries have no Vulkan/GL backend to drive, so
+#     the other overlay cases of createSkiaOverlay throw (PURIST_SKIA_METAL
+#     is defined for the library's own sources).
+#
+#   - gles (default on Linux hosts): only SkiaEGLOverlay is built
 #     (EGL/GLES2 through GrGLMakeAssembledGLESInterface). The gles Skia
 #     libraries have no Vulkan backend to drive, so SkiaVulkanOverlay is not
 #     built and the GraphicsBackend::Vulkan case of createSkiaOverlay throws.
@@ -103,6 +125,21 @@ elseif(PURIST_SKIA_BACKEND STREQUAL "angle-dx11")
     # The shader compiler the ANGLE overlay's blit pipeline links through
     # (d3d11/dxgi/dxguid come from purist_graphics, PUBLIC).
     target_link_libraries(purist_graphics_skia PUBLIC d3dcompiler)
+elseif(PURIST_SKIA_BACKEND STREQUAL "metal")
+    target_sources(purist_graphics_skia PRIVATE
+        include/purist/graphics/skia/SkiaMetalOverlay.h
+        src/purist/graphics/skia/SkiaMetalOverlay.mm
+    )
+    target_compile_definitions(purist_graphics_skia PRIVATE PURIST_SKIA_METAL=1)
+    # The CAMetalLayer presentation path (SkiaMetalOverlay.mm): Metal +
+    # QuartzCore (CAMetalLayer, CACurrentMediaTime). Cocoa comes from
+    # purist_graphics (PUBLIC). No -fobjc-arc anywhere: the overlay is MRC
+    # (the explicit retain/release ledger mirrors libgamewindow's
+    # platform/cocoa/renderer.mm).
+    target_link_libraries(purist_graphics_skia PUBLIC
+        "-framework Metal"
+        "-framework QuartzCore"
+    )
 else()
     target_sources(purist_graphics_skia PRIVATE
         src/purist/graphics/skia/SkiaEGLOverlay.cpp

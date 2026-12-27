@@ -61,9 +61,12 @@ public:
         the scene texture is re-created, so the handler must release whatever it
         took from the previous call before adopting the new one.
 
-        The default is a no-op: the Raster / GLES2 / Vulkan / Metal overlays do
-        not need a native context (they render into the target themselves or
-        offscreen).
+        The default is a no-op: the Raster / GLES2 / Vulkan overlays do not
+        need a native context (they render into the target themselves or
+        offscreen). The Metal overlay (macOS) DOES adopt one: the
+        WindowCocoa backend hands it the id<MTLDevice> + the NSView (the
+        overlay derives its CAMetalLayer / NSWindow from there in its own
+        game-thread init).
     */
     virtual void setNativeGraphicsContext(void* device, void* sceneTexture,
                                           uint32_t width, uint32_t height) {
@@ -112,6 +115,22 @@ public:
     */
     virtual PresentedFrame takePresentedFrame() {
         return PresentedFrame();
+    }
+
+    /*
+        The display backend's frame-sync notification, called SYNCHRONOUSLY
+        when the window's pixel size changes (the WindowCocoa backend's
+        windowDidResize) and at the end of every event-loop pump (the
+        pump-driven repaints of the full-screen-transition animations track
+        the animating size). The threaded-mode frontend uses it to drive its
+        synchronous-resize repaint (the new-size frame is presented from the
+        resize CATransaction — see docs/design/macos-metal-cocoa-resize.md);
+        a handler that early-returns when the size is unchanged makes the
+        per-pump call cheap. The default is a no-op (the callback-mode
+        platforms pull the size themselves).
+    */
+    virtual void onFrameSync(uint32_t w, uint32_t h) {
+        (void)w; (void)h;
     }
 };
 

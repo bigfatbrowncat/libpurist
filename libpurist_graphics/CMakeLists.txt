@@ -15,8 +15,9 @@ add_library(purist_graphics STATIC
 )
 
 # Per-platform display backend: the DRM/KMS (GBM + EGL/GLES2) implementation
-# on Unix (Linux), the WindowWin32 display backend on Win32 and the Metal stub
-# on macOS.
+# on Linux, the WindowWin32 display backend on Win32 and the WindowCocoa
+# display backend (an NSWindow with a CAMetalLayer content view, presented
+# directly by the Metal Skia overlay) on macOS.
 if(WIN32)
     target_sources(purist_graphics PRIVATE
         src/purist/graphics/win32/WindowWin32.cpp
@@ -24,10 +25,8 @@ if(WIN32)
     )
 elseif(APPLE)
     target_sources(purist_graphics PRIVATE
-        src/purist/graphics/macos/MetalDisplayBackend.cpp
-        src/purist/graphics/macos/MetalDisplayBackend.h
-        src/purist/graphics/macos/MetalRenderContext.cpp
-        src/purist/graphics/macos/MetalRenderContext.h
+        src/purist/graphics/macos/WindowCocoa.h
+        src/purist/graphics/macos/WindowCocoa.mm
     )
 else()
     target_sources(purist_graphics PRIVATE
@@ -73,8 +72,9 @@ if(NOT purist_prefix AND NOT WIN32 AND NOT APPLE)
 endif()
 
 # pkg-config is a Unix tool; the Win32 build links the D3D11/DXGI/DComp system
-# import libraries directly (see the WIN32 branch below).
-if(NOT WIN32)
+# import libraries directly and the macOS build links the Cocoa/QuartzCore/
+# Metal frameworks directly (see the WIN32/APPLE branches below).
+if(NOT WIN32 AND NOT APPLE)
     find_package(PkgConfig REQUIRED)
 endif()
 
@@ -103,6 +103,19 @@ if(WIN32)
         gdi32
         user32
         synchronization
+    )
+elseif(APPLE)
+    # macOS: no pkg-config — the WindowCocoa display backend links the
+    # Cocoa/QuartzCore/Metal system frameworks directly (mirroring
+    # libgamewindow's APPLE UI_LINK list: Metal/QuartzCore is the CAMetalLayer
+    # presentation path, Cocoa is the window + input).
+    # purist/input: the KeyboardHandler type the backend forwards the
+    # window's key events to.
+    target_include_directories(purist_graphics PRIVATE ${purist_input_SOURCE_DIR}/include)
+    target_link_libraries(purist_graphics PUBLIC
+        "-framework Cocoa"
+        "-framework QuartzCore"
+        "-framework Metal"
     )
 elseif(purist_prefix)
     target_include_directories(purist_graphics PRIVATE ${DRM_INCLUDE_DIRS})

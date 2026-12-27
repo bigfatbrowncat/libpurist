@@ -32,8 +32,10 @@ else()
 endif()
 
 # pkg-config is a Unix tool; the Win32 keyboard provider (KeyboardsWin32.cpp)
-# is a stub with no external dependencies.
-if(NOT WIN32)
+# is a stub with no external dependencies, as is the macOS one
+# (KeyboardsMacOS.cpp) — and the macOS build (Apple toolchain only) has no
+# pkg-config at all.
+if(NOT WIN32 AND NOT APPLE)
     find_package(PkgConfig REQUIRED)
 endif()
 
@@ -48,6 +50,9 @@ target_include_directories(purist_input PUBLIC ${purist_platform_SOURCE_DIR}/inc
 
 if(WIN32)
     # The Win32 keyboard provider is a stub — no evdev/xkbcommon to link.
+elseif(APPLE)
+    # The macOS keyboard provider is a stub too — no evdev/xkbcommon to
+    # link (the Cocoa framework comes in through purist_graphics).
 elseif(purist_prefix)
     target_include_directories(purist_input PRIVATE ${EVDEV_INCLUDE_DIRS})
     target_include_directories(purist_input PRIVATE ${XKB_COMMON_INCLUDE_DIRS})

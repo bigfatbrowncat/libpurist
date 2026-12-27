@@ -2,8 +2,10 @@
 
 #include <include/core/SkSurface.h>
 
-#define GL_GLEXT_PROTOTYPES 1
-#include <GLES2/gl2.h>
+// The raster overlay is a pure CPU path (SkSurfaces::WrapPixels over the
+// caller's pixels) — it drives no GL context, so it must not pull in
+// <GLES2/gl2.h> (which does not exist on macOS, where the only backend is
+// Metal). The include was vestigial: nothing here references a GL symbol.
 
 #include <string>
 #include <iostream>

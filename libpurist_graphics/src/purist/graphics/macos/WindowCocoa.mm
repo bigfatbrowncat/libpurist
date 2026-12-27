@@ -364,6 +364,17 @@ static void fsLog(const char* what) {
             g ? g.UTF8String : "(nil)", vis, fsm, onSpace);
 }
 
+}  // namespace purist::graphics
+
+// The ObjC view/window/delegate classes below must live at GLOBAL scope:
+// clang rejects @interface/@implementation inside a C++ namespace
+// ("Objective-C declarations may only appear in global scope"), and the
+// original libgamewindow window.mm (which has no namespace) gave the classes
+// the same unqualified reach into the file-scope state. The using-directive
+// restores exactly that for the class methods (s_self, the fs* transition
+// helpers, ...).
+using namespace purist::graphics;
+
 // ---------------------------------------------------------------------------
 //  The content view: first responder + key delivery. The kVK_* hardware key
 //  code is forwarded to the Impl as BOTH the layoutCode and the rawCode (the
@@ -520,6 +531,8 @@ static void fsLog(const char* what) {
         s_self->contents->onFrameSync(s_pxW.load(), s_pxH.load());
 }
 @end
+
+namespace purist::graphics {
 
 // ---------------------------------------------------------------------------
 //  WindowCocoa::Impl — implementation

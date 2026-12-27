@@ -38,8 +38,10 @@ else()
 endif()
 
 # pkg-config is a Unix tool; the Win32 build has neither it nor any of the
-# (commented-out) pkg_search_module results below to use.
-if(NOT WIN32)
+# (commented-out) pkg_search_module results below to use, and the macOS
+# build (Apple toolchain only) has no pkg-config — nor any use for it,
+# since every pkg_search_module below is commented out.
+if(NOT WIN32 AND NOT APPLE)
     find_package(PkgConfig REQUIRED)
 endif()
 # #pkg_search_module(EVDEV REQUIRED libevdev)

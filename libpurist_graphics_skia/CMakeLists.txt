@@ -41,8 +41,23 @@ target_include_directories(purist_graphics_skia PUBLIC
 # zlib; there is no pthread).
 target_link_libraries(purist_graphics_skia PUBLIC 
     purist_graphics
-    ${SKIA_LINK_LIBS}
 )
+# The Skia static libraries are custom-command outputs (the skia-world stage
+# builds them). Under the Unix Makefiles generator a bare .a path in
+# target_link_libraries becomes a file prerequisite of the final executable,
+# but its producing rule lives in another directory's makefile and is not
+# loaded when make resolves the link, so the first link dies with
+# "No rule to make target .../lib<skia>.a". Passing the same paths as link
+# OPTIONS keeps them off CMake's file-dependency graph; the top-level
+# add_dependencies(tetris skia-world) orders the Skia build instead (the macOS
+# linker resolves the archives regardless of their position on the line). The
+# Ninja / VS generators carry the per-file rules (or project references) to
+# track these as libraries and keep the usual form.
+if(CMAKE_GENERATOR MATCHES "Makefiles")
+    target_link_options(purist_graphics_skia PUBLIC ${SKIA_LINK_LIBS})
+else()
+    target_link_libraries(purist_graphics_skia PUBLIC ${SKIA_LINK_LIBS})
+endif()
 if(NOT WIN32)
     target_link_libraries(purist_graphics_skia PUBLIC 
         z

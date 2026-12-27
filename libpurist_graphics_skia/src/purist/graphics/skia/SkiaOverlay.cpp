@@ -59,11 +59,14 @@ std::shared_ptr<SkiaOverlay> createSkiaOverlay(GraphicsBackend backend) {
     case GraphicsBackend::Raster:
       return std::make_shared<SkiaRasterOverlay>();
     case GraphicsBackend::GLES2:
-#if defined(PURIST_SKIA_VULKAN) || defined(PURIST_SKIA_ANGLE)
-      // A Vulkan-enabled Skia build has no GL code (skia_use_gl=false), and
-      // an angle-enabled build does not compile SkiaEGLOverlay (its GL path
-      // goes through ANGLE — see the D3D11 case below): the EGL overlay's
-      // Skia GL calls can't link.
+#if defined(PURIST_SKIA_VULKAN) || defined(PURIST_SKIA_ANGLE) || \
+    defined(PURIST_SKIA_METAL)
+      // A Vulkan-enabled Skia build has no GL code (skia_use_gl=false), an
+      // angle-enabled build does not compile SkiaEGLOverlay (its GL path
+      // goes through ANGLE — see the D3D11 case below), and a
+      // metal-enabled build has no GL backend in the Skia libraries and
+      // does not compile SkiaEGLOverlay either (the EGL overlay's Skia GL
+      // calls can't link — its vtable would be undefined at link time):
       throw std::logic_error(
           "The GLES2 overlay requires a gles-enabled Skia build "
           "(PURIST_SKIA_BACKEND=gles)");

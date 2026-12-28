@@ -33,6 +33,7 @@
 #include <include/gpu/ganesh/mtl/GrMtlBackendSurface.h>
 #include <include/gpu/ganesh/mtl/GrMtlDirectContext.h>
 
+#include <include/core/SkCanvas.h>
 #include <include/core/SkColorSpace.h>
 #include <include/core/SkImageInfo.h>
 
@@ -291,6 +292,19 @@ void SkiaMetalOverlay::prepareView() {
         }
         return;
     }
+
+    // Orientation (the same contract as the window platforms'
+    // DisplayContentsHandlerForSkia::drawIntoBuffer flip — the macOS
+    // threaded mode never reaches that callback, it is dead code here): the
+    // game renderer maps its y-up world into this y-down surface without
+    // compensation, so the raw scene arrives vertically mirrored. The Metal
+    // chain presents the drawable as-is (logical = screen — the kTopLeft
+    // wrap has no chain flip), so undo the mirror here. The surface is
+    // re-wrapped every frame (its canvas starts with an identity CTM); the
+    // caller's save/restore pairs stay balanced inside this base transform.
+    SkCanvas* canvas = m_surface->getCanvas();
+    canvas->translate(0, m_surface->height());
+    canvas->scale(1, -1);
 }
 
 void SkiaMetalOverlay::presentFrame() {

@@ -98,16 +98,18 @@ void DisplayContentsHandlerForSkia::drawIntoBuffer(std::shared_ptr<Display> disp
 	auto* canvas = sSurface->getCanvas();
     canvas->save();
 
-    // BareKMSDRM: the KMS GL presentation chain shows the canvas flipped
-    // vertically (Skia's device coords are y-down with the origin at the top
-    // left, GL's framebuffer space has the origin at the bottom left — see
-    // GrGLProgram::setRenderTargetState — and the EGL overlay wraps FBO 0
-    // without the compensating flip). Undo it here with an explicit flip so
-    // the contents handler's logical y-down coordinates reach the panel
-    // upright (the same per-frame flip the proven pre-purist shell applies).
-    // The window backends (GTK4/Vulkan, Win32, Metal) present logical =
-    // screen and must NOT be flipped.
-    if (display != nullptr && display->getPlatform() == DisplayPlatform::BareKMSDRM) {
+    // The game renderer maps its y-up world into this y-down canvas without
+    // compensation, so the raw scene arrives vertically mirrored on every
+    // platform. Undo that here for the platforms whose presentation chain
+    // passes the canvas through as-is (every window backend: the Vulkan /
+    // ANGLE / Metal chains present logical = screen). BareKMSDRM is the
+    // exception: its GL presentation chain flips vertically by itself (GL's
+    // framebuffer space has its origin at the bottom left while Skia's
+    // device coords have it at the top left — see
+    // GrGLProgram::setRenderTargetState), so the mirrored canvas must stay
+    // mirrored for the chain's flip to orient it; flipping here as well
+    // would double-flip it back over.
+    if (display != nullptr && display->getPlatform() != DisplayPlatform::BareKMSDRM) {
         canvas->translate(0, th);
         canvas->scale(1, -1);
     }

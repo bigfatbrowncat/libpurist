@@ -133,14 +133,17 @@ bool SkiaEGLOverlay::updateBuffer(uint32_t w, uint32_t h) {
     SkColorType colorType = kRGBA_8888_SkColorType;
 
     // The origin flag stays kTopLeft: toggling it was tested on the RG353M
-    // and made no observable difference (the surface origin is not the lever
-    // for the panel's orientation — the KMS GL chain's vertical flip is;
-    // GrGLProgram::setRenderTargetState documents that GL's framebuffer space
-    // has its origin at the bottom left while Skia's device coords have it at
-    // the top left). DisplayContentsHandlerForSkia::drawIntoBuffer applies the
-    // compensating per-frame vertical flip for the BareKMSDRM platform, which
-    // reproduces the proven pre-purist shell (kTopLeft origin + explicit flip)
-    // exactly.
+    // and made no observable difference — the flag only feeds shader-side
+    // origin semantics (SkSLCompiler's rtFlip/rtAdjust for dFdy,
+    // sk_Clockwise and sk_FragCoord), not the geometry. The KMS GL chain
+    // presents the canvas vertically flipped regardless of the flag (see
+    // GrGLProgram::setRenderTargetState for the origin convention). The game
+    // renderer draws its y-up world into this y-down canvas uncompensated
+    // (vertically mirrored), and the chain's flip orients it — the same net
+    // effect as the proven pre-purist shell (kTopLeft + explicit per-frame
+    // flip). DisplayContentsHandlerForSkia::drawIntoBuffer applies the mirror
+    // compensation for the window platforms instead (their chains don't
+    // flip).
     GrRecordingContext* recContext = sContext.get();
 
     sk_sp<SkSurface> surface = SkSurfaces::WrapBackendRenderTarget(recContext,

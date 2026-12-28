@@ -9,8 +9,10 @@
 //   - the C API (ui/window.h) becomes the libpurist DisplayBackend
 //     (WindowCocoa::Impl + the s_self pattern, like WindowWin32);
 //   - the key queue (s_keys + uiPopKey) becomes the KeyboardHandler forwarding
-//     (layoutCode = rawCode = the kVK_* hardware key code, like Win32's VK
-//     choice; the frontend maps the codes — TetrisKeyboard in main.cpp);
+//     (layoutCode = the xkb keysym the kVK_* code translates to — KVKKeysymTable.h,
+//     the unified key-delivery code space every backend delivers; rawCode = the
+//     kVK_* hardware code; the frontend maps the keysyms — TetrisKeyboard in
+//     main.cpp);
 //   - the frame-sync callback (uiSetFrameSyncCallback) becomes the contents
 //     handler's onFrameSync hook (DisplayContentsHandler), called
 //     SYNCHRONOUSLY inside windowDidResize (the new-size frame is presented
@@ -43,6 +45,8 @@
 #include <purist/graphics/DisplayContentsHandler.h>
 #include <purist/graphics/VisualProvider.h>
 #include <purist/input/KeyboardHandler.h>
+
+#include "KVKKeysymTable.h"
 
 #include <atomic>
 #include <cstdint>
@@ -118,10 +122,11 @@ struct WindowCocoa::Impl {
     void pumpFrame();
 
     // Key delivery (TetrisView's keyDown:/keyUp: reach the Impl through
-    // s_self): the kVK_* hardware code is BOTH the layoutCode and the
-    // rawCode (the frontend maps the codes — TetrisKeyboard in main.cpp);
-    // the modifiers come from the event's flag mask; the LED state is not
-    // tracked.
+    // s_self): the layoutCode is the xkb keysym the kVK_* code translates to
+    // (KVKKeysymTable.h — the unified key-delivery code space), the rawCode
+    // the kVK_* hardware code (the frontend maps the keysyms — TetrisKeyboard
+    // in main.cpp); the modifiers come from the event's flag mask; the LED
+    // state is not tracked.
     void onKeyDown(NSEvent* event);
     void onKeyUp(NSEvent* event);
     // The window stopped being key (focus lost to another app / a Space
@@ -367,9 +372,10 @@ using namespace purist::graphics;
 
 // ---------------------------------------------------------------------------
 //  The content view: first responder + key delivery. The kVK_* hardware key
-//  code is forwarded to the Impl as BOTH the layoutCode and the rawCode (the
-//  frontend maps the codes — TetrisKeyboard in main.cpp, the same "one code
-//  space" choice WindowWin32 makes with the VK codes). The system's
+//  code is forwarded to the Impl as the rawCode; the layoutCode is the xkb
+//  keysym it translates to (KVKKeysymTable.h — the unified key-delivery code
+//  space every backend delivers; the frontend maps the keysyms —
+//  TetrisKeyboard in main.cpp). The system's
 //  auto-repeat re-fires keyDown: for a key that is already down: only the
 //  first press is a fresh press (repeat == false); the game implements its own
 //  key repeater.
@@ -805,10 +811,12 @@ void WindowCocoa::Impl::pumpFrame() {
 }
 
 // Key delivery (TetrisView's keyDown:/keyUp: reach the Impl through s_self):
-// the kVK_* hardware key code is BOTH the layoutCode and the rawCode (the
-// frontend maps the codes — TetrisKeyboard in main.cpp, the same "one code
-// space" choice WindowWin32 makes with the VK codes). The modifiers come from
-// the event's flag mask; the LED state is not tracked (like WindowWin32).
+// the layoutCode is the xkb keysym the kVK_* code translates to
+// (KVKKeysymTable.h's kvkToKeysym — the unified key-delivery code space every
+// backend delivers), the rawCode the kVK_* hardware code. The held-key set
+// stays keyed on the kVK code (the dedup is layout-independent). The modifiers
+// come from the event's flag mask; the LED state is not tracked (like
+// WindowWin32).
 void WindowCocoa::Impl::onKeyDown(NSEvent* event) {
     const unsigned short code = (unsigned short)[event keyCode];
     if (keyboardHandler == nullptr) {
@@ -827,7 +835,8 @@ void WindowCocoa::Impl::onKeyDown(NSEvent* event) {
     // press is a fresh press (repeat == false); the game implements its own
     // key repeater.
     const bool repeat = !heldKeys.insert(code).second;
-    keyboardHandler->onKeyPress(keyboard, (purist::input::LayoutCode)code,
+    keyboardHandler->onKeyPress(keyboard,
+                                macos::kvkToKeysym(code, mods.shift),
                                 (purist::input::RawCode)code, mods, leds, repeat);
 }
 
@@ -844,7 +853,8 @@ void WindowCocoa::Impl::onKeyUp(NSEvent* event) {
     mods.shift = (flags & NSEventModifierFlagShift) != 0;
     purist::input::Leds leds;
     if (heldKeys.erase(code) != 0)
-        keyboardHandler->onKeyRelease(keyboard, (purist::input::LayoutCode)code,
+        keyboardHandler->onKeyRelease(keyboard,
+                                      macos::kvkToKeysym(code, mods.shift),
                                       (purist::input::RawCode)code, mods, leds);
 }
 
@@ -856,7 +866,8 @@ void WindowCocoa::Impl::flushHeldKeys() {
         purist::input::Modifiers mods;  // no modifier state is reported on focus-out
         purist::input::Leds leds;
         for (unsigned short code : heldKeys)
-            keyboardHandler->onKeyRelease(keyboard, (purist::input::LayoutCode)code,
+            keyboardHandler->onKeyRelease(keyboard,
+                                          macos::kvkToKeysym(code, false),
                                           (purist::input::RawCode)code, mods, leds);
     }
     heldKeys.clear();

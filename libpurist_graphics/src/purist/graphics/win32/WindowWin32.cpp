@@ -74,6 +74,8 @@
 #include <purist/graphics/VisualProvider.h>
 #include <purist/input/KeyboardHandler.h>
 
+#include "VkKeysymTable.h"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -1102,8 +1104,11 @@ void WindowWin32::Impl::releaseD3D() {
 // re-fires it for a key that is already down, so only the first press is a fresh
 // press), every WM_KEYUP of a held key, and — on WM_KILLFOCUS — the key-ups of
 // still-held keys (they are not delivered, so the game's "held" state cannot go
-// stale). layoutCode is the virtual-key code, rawCode the hardware scan code; the
-// frontend maps the VKs to backend keys itself (TetrisKeyboard in main.cpp).
+// stale). layoutCode is the xkb keysym the VK translates to (VkKeysymTable.h's
+// vkToKeysym — the unified key-delivery code space: the GTK4/evdev backends
+// deliver the same keysyms, so ONE keyboard map serves every platform);
+// rawCode the hardware scan code. The held-key set stays keyed on the VK (the
+// dedup is layout-independent).
 
 void WindowWin32::Impl::onWndKeyDown(WPARAM vk) {
     if (keyboardHandler == nullptr) {
@@ -1121,7 +1126,9 @@ void WindowWin32::Impl::onWndKeyDown(WPARAM vk) {
     // press (repeat == false).
     const bool repeat = !heldKeys.insert(uVk).second;
     const purist::input::RawCode scan = (purist::input::RawCode)MapVirtualKeyW(uVk, MAPVK_VK_TO_VSC);
-    keyboardHandler->onKeyPress(keyboard, (purist::input::LayoutCode)uVk, scan, mods, leds, repeat);
+    const bool caps = (GetKeyState(VK_CAPITAL) & 0x8000) != 0;
+    const purist::input::LayoutCode keysym = win32::vkToKeysym(uVk, mods.shift, caps, scan);
+    keyboardHandler->onKeyPress(keyboard, keysym, scan, mods, leds, repeat);
 }
 
 void WindowWin32::Impl::onWndKeyUp(WPARAM vk) {
@@ -1135,8 +1142,12 @@ void WindowWin32::Impl::onWndKeyUp(WPARAM vk) {
     mods.alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
     mods.shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
     purist::input::Leds leds;
-    if (heldKeys.erase(uVk) != 0)
-        keyboardHandler->onKeyRelease(keyboard, (purist::input::LayoutCode)uVk, 0, mods, leds);
+    if (heldKeys.erase(uVk) != 0) {
+        const purist::input::RawCode scan = (purist::input::RawCode)MapVirtualKeyW(uVk, MAPVK_VK_TO_VSC);
+        const bool caps = (GetKeyState(VK_CAPITAL) & 0x8000) != 0;
+        keyboardHandler->onKeyRelease(keyboard, win32::vkToKeysym(uVk, mods.shift, caps, scan),
+                                      scan, mods, leds);
+    }
 }
 
 void WindowWin32::Impl::onWndKillFocus() {
@@ -1145,8 +1156,12 @@ void WindowWin32::Impl::onWndKillFocus() {
     if (keyboardHandler != nullptr) {
         purist::input::Modifiers mods;  // no modifier state is reported on focus-out
         purist::input::Leds leds;
-        for (UINT vk : heldKeys)
-            keyboardHandler->onKeyRelease(keyboard, (purist::input::LayoutCode)vk, 0, mods, leds);
+        const bool caps = (GetKeyState(VK_CAPITAL) & 0x8000) != 0;
+        for (UINT vk : heldKeys) {
+            const purist::input::RawCode scan = (purist::input::RawCode)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+            keyboardHandler->onKeyRelease(keyboard, win32::vkToKeysym(vk, false, caps, scan),
+                                          scan, mods, leds);
+        }
     }
     heldKeys.clear();
 }

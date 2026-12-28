@@ -9,17 +9,20 @@ namespace purist::input {
 /*
  * Platform-neutral key code types.
  *
- * LayoutCode is the layout-translated key code:
- *   - Linux: the xkb-translated symbol (xkb_keysym_t value; NoSymbol/0 for
- *     keys xkb has no mapping for, e.g. gamepad buttons)
- *   - Win32 (planned): the virtual-key code or the Unicode character from
- *     ToUnicodeEx
- *   - macOS (planned): the Unicode character from TIS/UCKeyTranslate
+ * LayoutCode is the layout-translated key code — UNIFIED on the xkb keysym:
+ * every platform delivers an xkb_keysym_t value (NoSymbol/0 for keys with no
+ * mapping, e.g. gamepad buttons), so one keyboard map serves every backend:
+ *   - Linux (GTK4): the GDK keyval (an xkb keysym)
+ *   - Linux (BareKMSDRM/evdev): xkb_state_key_get_one_sym()'s symbol
+ *   - Win32: the VK translated through the backend's VK->keysym table
+ *     (win32/VkKeysymTable.h — US layout, shift/caps aware)
+ *   - macOS: the kVK_* code translated through the backend's kVK->keysym table
+ *     (macos/KVKKeysymTable.h — US layout, shift aware)
  *
  * RawCode is the raw hardware key code:
  *   - Linux: the raw evdev code (ev.code) before xkb translation
- *   - Win32 (planned): the scan code
- *   - macOS (planned): the kVK_* virtual key code
+ *   - Win32: the scan code (MapVirtualKeyW's result)
+ *   - macOS: the kVK_* hardware key code (the NSEvent keyCode)
  */
 using LayoutCode = uint32_t;
 using RawCode = uint16_t;

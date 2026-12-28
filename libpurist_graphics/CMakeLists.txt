@@ -61,10 +61,13 @@ else()
 endif()
 
 # The WindowGTK4 display backend (GTK4 + libadwaita + epoxy): compiled only
-# for Linux system builds. The cross-built musl prefix (purist_prefix) has no
-# GTK4 — there Card.cpp's createVisualProvider() throws for WindowGTK4
-# (PURIST_GRAPHICS_GTK4 is not defined, so the backend is not referenced).
-if(NOT purist_prefix AND NOT WIN32 AND NOT APPLE)
+# for Linux system builds whose display platform is WindowGTK4 (a BareKMSDRM
+# build has no window — it must not pull GTK4/Wayland/X11 in at all). The
+# cross-built musl prefix (purist_prefix) has no GTK4 — there
+# Card.cpp's createVisualProvider() throws for WindowGTK4 (PURIST_GRAPHICS_GTK4
+# is not defined, so the backend is not referenced).
+if(NOT purist_prefix AND NOT WIN32 AND NOT APPLE
+   AND PURIST_DISPLAY_PLATFORM STREQUAL "WindowGTK4")
     target_sources(purist_graphics PRIVATE
         src/purist/graphics/linux/GTK4DisplayBackend.cpp
         src/purist/graphics/linux/GTK4DisplayBackend.h
@@ -261,10 +264,12 @@ else()
         ${XKB_COMMON_LIBRARIES}
     )
 
-    # The WindowGTK4 display backend's dependencies (system builds only — the
-    # cross-built musl prefix has no GTK4/libadwaita/epoxy, matching the
-    # conditional GTK4DisplayBackend sources above).
-    if(NOT purist_prefix AND NOT WIN32 AND NOT APPLE)
+    # The WindowGTK4 display backend's dependencies (system WindowGTK4 builds
+    # only — the cross-built musl prefix has no GTK4/libadwaita/epoxy, and a
+    # BareKMSDRM build has no window, matching the conditional
+    # GTK4DisplayBackend sources above).
+    if(NOT purist_prefix AND NOT WIN32 AND NOT APPLE
+       AND PURIST_DISPLAY_PLATFORM STREQUAL "WindowGTK4")
         pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4)
         pkg_check_modules(ADWAITA REQUIRED IMPORTED_TARGET libadwaita-1)
         pkg_check_modules(EPOXY REQUIRED IMPORTED_TARGET epoxy)

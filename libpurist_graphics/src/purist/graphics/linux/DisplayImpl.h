@@ -91,6 +91,7 @@ public:
     void updateInDrawingLoop();
     uint32_t getNativeId() const override { return connector_id; }
     GraphicsBackend getBackend() const override { return backend; }
+    DisplayPlatform getPlatform() const override { return DisplayPlatform::BareKMSDRM; }
     /* True once this display is fully set up and flipping (state
      * IN_DRAWING_LOOP).  Used by the hardware poll to skip the expensive
      * connector re-probe for displays that are already running. */

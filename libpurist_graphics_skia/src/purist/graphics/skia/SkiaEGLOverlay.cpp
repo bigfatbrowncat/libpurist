@@ -132,11 +132,15 @@ bool SkiaEGLOverlay::updateBuffer(uint32_t w, uint32_t h) {
 
     SkColorType colorType = kRGBA_8888_SkColorType;
 
-    // The RG353M panel scans out the framebuffer top-to-bottom but the
-    // physical glass mirrors it vertically, so the shell renders with a
-    // kTopLeft origin + an explicit per-frame vertical flip (matching the
-    // proven pre-purist shell exactly).  kTopLeft keeps drawIntoSurface's
-    // logical y-down coordinates mapping straight to buffer rows.
+    // The origin flag stays kTopLeft: toggling it was tested on the RG353M
+    // and made no observable difference (the surface origin is not the lever
+    // for the panel's orientation — the KMS GL chain's vertical flip is;
+    // GrGLProgram::setRenderTargetState documents that GL's framebuffer space
+    // has its origin at the bottom left while Skia's device coords have it at
+    // the top left). DisplayContentsHandlerForSkia::drawIntoBuffer applies the
+    // compensating per-frame vertical flip for the BareKMSDRM platform, which
+    // reproduces the proven pre-purist shell (kTopLeft origin + explicit flip)
+    // exactly.
     GrRecordingContext* recContext = sContext.get();
 
     sk_sp<SkSurface> surface = SkSurfaces::WrapBackendRenderTarget(recContext,

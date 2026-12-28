@@ -74,6 +74,7 @@ public:
     uint32_t getNativeId() const override { return 0; }
     uint32_t getFramebuffersCount() const override { return 1; }
     GraphicsBackend getBackend() const override { return GraphicsBackend::D3D11; }
+    DisplayPlatform getPlatform() const override { return DisplayPlatform::WindowWin32; }
     // The backend sets the display's current mode (the negotiated window size).
     void setMode(std::shared_ptr<Mode> mode);
 private:

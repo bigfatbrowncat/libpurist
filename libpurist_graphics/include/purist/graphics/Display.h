@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include <purist/graphics/Backend.h>
+#include <purist/graphics/DisplayPlatform.h>
 
 namespace purist::graphics {
 
@@ -17,6 +18,10 @@ public:
     virtual uint32_t getFramebuffersCount() const = 0;
     // The graphics backend this display is presented with.
     virtual GraphicsBackend getBackend() const = 0;
+    // The platform this display belongs to (the same value its backend
+    // reports): the contents handler may need it to compensate for a
+    // platform's presentation quirks (e.g. the KMS chain's vertical flip).
+    virtual DisplayPlatform getPlatform() const = 0;
 };
 
 }

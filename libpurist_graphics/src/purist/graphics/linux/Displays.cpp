@@ -11,6 +11,17 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
+#include <ctime>
+
+namespace {
+/* CLOCK_MONOTONIC ns — the [T-disp] timing instrumentation below. */
+inline uint64_t mono_ns() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+}
 
 namespace purist::graphics {
 
@@ -79,11 +90,20 @@ std::shared_ptr<DisplayImpl> Displays::findDisplayConnectedToCrtc(uint32_t crtc_
 
 int Displays::updateHardwareConfiguration()
 {
+	// [T-disp] trace: ModeResources (drmModeGetResources) plus every full
+	// connector probe.  A full probe calls drmModeGetConnector(), whose first
+	// ioctl runs the kernel's fill_modes() — an EDID/DDC read for HDMI/DP,
+	// several ms per DISCONNECTED connector on some drivers.  In steady state
+	// this function must be all fast-path skips (~0 ms); any full probe
+	// showing up every cycle is a stall of the rendering loop.
+	const uint64_t t_res0 = mono_ns();
 	ModeResources modeRes(card);
+	const double res_ms = (double)(mono_ns() - t_res0) / 1e6;
 	//auto resources = modeRes.resources;
 
 	/* iterate all connectors */
 	assert(modeRes.getCountConnectors() >= 0);
+	unsigned active_skips = 0, disconnected_skips = 0, full_probes = 0;
 	for (unsigned int i = 0; i < (unsigned int)modeRes.getCountConnectors(); ++i) {
 		uint32_t cid = modeRes.getConnectorId(i);
 		auto display_iter = findDisplayOnConnector(cid);
@@ -100,10 +120,27 @@ int Displays::updateHardwareConfiguration()
 		 */
 		if (display_iter != end() && (*display_iter)->isActive()
 				&& connectorStillConnected(card, cid)) {
+			active_skips++;
+			continue;
+		}
+
+		/*
+		 * Fast path for connectors WITHOUT a display: if the cable is out
+		 * there is nothing to set up, so skip the full probe below.  It
+		 * would run fill_modes() — an EDID/DDC read on some drivers for a
+		 * disconnected port — and this loop runs every ~100 polls, so five
+		 * disconnected connectors cost a steady ~8 ms stall per cycle
+		 * (measured).  A hotplugged cable flips the status to connected and
+		 * the next cycle's full probe creates the display.
+		 */
+		if (display_iter == end() && !connectorStillConnected(card, cid)) {
+			disconnected_skips++;
 			continue;
 		}
 
 		/* get information for each connector */
+		full_probes++;
+		const uint64_t t_probe0 = mono_ns();
 		try {
 			ModeConnector modeConnector(card, modeRes, i);
 			//auto connector = modeConnector.connector;
@@ -149,7 +186,14 @@ int Displays::updateHardwareConfiguration()
 			printf("%s\n", e.what());
 			continue;
 		}
+		printf("[T-disp] full probe of connector %u: %.2f ms\n",
+		       cid, (double)(mono_ns() - t_probe0) / 1e6);
+		fflush(stdout);
 	}
+
+	printf("[T-disp] updateHardwareConfiguration: %u connector(s): %u active skip, %u disconnected skip, %u full probe(s); resources %.2f ms\n",
+	       modeRes.getCountConnectors(), active_skips, disconnected_skips, full_probes, res_ms);
+	fflush(stdout);
 
 	return 0;
 }

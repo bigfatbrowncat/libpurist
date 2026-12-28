@@ -211,7 +211,15 @@ void DisplayImpl::draw()
 			fprintf(stderr, "cannot flip CRTC for connector %u (%d): %m\n", connector_id, errno);
 		} else {
 			page_flips_pending += 1;
+			dbg_flip_issued_ns = mono_ns();  // [T-flip] when this flip was queued
 		}
+	} else {
+		// [T-flip] trace: the gate SKIPPED the flip (2 already pending) — no
+		// new frame is scheduled until the pending flips complete.  Repeated
+		// skips = the pipeline is falling behind; print them.
+		printf("[T-flip] conn %u: flip SKIPPED (page_flips_pending=%d)\n",
+		       connector_id, page_flips_pending);
+		fflush(stdout);
 	}
 	uint64_t t4 = mono_ns();
 
@@ -237,6 +245,22 @@ void DisplayImpl::draw()
 		       (double)dbg_gap_ns / 1e6 / n, (double)dbg_mc_ns / 1e6 / n,
 		       (double)dbg_render_ns / 1e6 / n, (double)dbg_swap_ns / 1e6 / n,
 		       (double)dbg_flip_ns / 1e6 / n);
+		/* [T-flip] aggregate: flip completion latency + realized pacing. */
+		if (dbg_flip_n > 0) {
+			double fn = (double)dbg_flip_n;
+			printf("draw conn %u flips: %u | wait avg %.2f max %.2f ms | vblank-lag avg %.2f max %.2f ms | period avg %.2f ms\n",
+			       connector_id, dbg_flip_n,
+			       (double)dbg_flipwait_sum_ns / 1e6 / fn,
+			       (double)dbg_flipwait_max_ns / 1e6,
+			       (double)dbg_vblag_sum_ns / 1e6 / fn,
+			       (double)dbg_vblag_max_ns / 1e6,
+			       (double)dbg_period_sum_ns / 1e6 / fn);
+			fflush(stdout);
+			dbg_flipwait_sum_ns = dbg_flipwait_max_ns = 0;
+			dbg_vblag_sum_ns = dbg_vblag_max_ns = 0;
+			dbg_period_sum_ns = 0;
+			dbg_flip_n = 0;
+		}
 		fflush(stdout);
 		dbg_mc_ns = dbg_render_ns = dbg_swap_ns = dbg_flip_ns = dbg_gap_ns = 0;
 		dbg_n = 0;
@@ -259,6 +283,38 @@ void DisplayImpl::modeset_page_flip_event(int fd, unsigned int frame,
 	DisplayImpl *dev = (DisplayImpl*)data;
 	if (dev != nullptr) {
 		dev->page_flips_pending -= 1;
+
+		/* [T-flip] trace: the flip completed.  Three latencies:
+		 *  - issue->complete: from drmModePageFlip() to this receipt
+		 *    (includes the wait for the next vblank + the DRM-fd wake);
+		 *  - kernel vblank->receipt: the kernel's own timestamp for the
+		 *    flip (sec/usec, CLOCK_MONOTONIC-based) vs when we read it —
+		 *    pure event-delivery lag (poll wake + drmHandleEvent delay);
+		 *  - flip-to-flip period: the realized frame pacing. */
+		const uint64_t now = mono_ns();
+		if (dev->dbg_flip_issued_ns != 0) {
+			const uint64_t wait = now - dev->dbg_flip_issued_ns;
+			const uint64_t kern = (uint64_t)sec * 1000000000ull
+			                        + (uint64_t)usec * 1000ull;
+			const uint64_t vblag = now > kern ? now - kern : 0;
+			dev->dbg_flipwait_sum_ns += wait;
+			if (wait > dev->dbg_flipwait_max_ns)
+				dev->dbg_flipwait_max_ns = wait;
+			dev->dbg_vblag_sum_ns += vblag;
+			if (vblag > dev->dbg_vblag_max_ns)
+				dev->dbg_vblag_max_ns = vblag;
+			dev->dbg_flip_n++;
+			if (wait > 50000000 || vblag > 20000000) {
+				printf("[T-flip] conn %u flip #%u: issue->complete %.1f ms | vblank->receipt %.1f ms\n",
+				       dev->connector_id, dev->dbg_flip_n,
+				       (double)wait / 1e6, (double)vblag / 1e6);
+				fflush(stdout);
+			}
+		}
+		if (dev->dbg_flip_prev_event_ns != 0)
+			dev->dbg_period_sum_ns += now - dev->dbg_flip_prev_event_ns;
+		dev->dbg_flip_prev_event_ns = now;
+		dev->dbg_flip_issued_ns = 0;  // consumed by this event
 
 		if (!dev->destroying_in_progress) {
 			dev->draw();

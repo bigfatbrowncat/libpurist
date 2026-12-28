@@ -10,11 +10,22 @@
 #include <memory>
 #include <vector>
 #include <cstring>
+#include <cstdio>
+#include <ctime>
 #include <iostream>
 #include <unordered_set>
 #include <xkbcommon/xkbcommon.h>
 
 static Resource Compose_res = LOAD_RESOURCE(res_locale_en_US_UTF_8_Compose);
+
+namespace {
+/* CLOCK_MONOTONIC ns — the [T-kbd] timing instrumentation below. */
+inline uint64_t mono_ns() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+}
 
 namespace purist::input {
 
@@ -156,13 +167,24 @@ void Keyboards::updateHardware() {
         // Probing keyboards.  Scan /dev/input/event* (not the by-path symlinks,
         // which the gamepad/remote do not have) and let is_keyboard() decide
         // whether each EV_KEY device is wanted.
-        std::shared_ptr<input::EvdevKeyboard> keyboard;
+        //
+        // Nodes that fail the probe (no EV_KEY: lid switch, PC speaker, ALSA
+        // jack-detection switches, a touchscreen's second node, ...) are
+        // remembered in rejected_devices and never opened again.  Re-probing
+        // one costs an open()+close() pair, and close() on an evdev node can
+        // block the calling thread for 15-100 ms (measured on Linux 6.16.12,
+        // HZ=250 — the close latency is quantized in jiffies), so re-probing
+        // N rejected nodes every cycle stalled the whole event loop for
+        // N x 15-100 ms: the periodic ~600 ms freeze every 100 polls.
+        size_t scanned = 0, probed = 0, skipped_rejected = 0;
+        const uint64_t t_scan0 = mono_ns();
         fs::path input_path = "/dev/input/";
         if (fs::is_directory(input_path)) {
             for (const auto & entry : fs::directory_iterator(input_path)) {
                 std::string name = entry.path().filename().string();
                 if (name.compare(0, 5, "event") != 0)
                     continue;
+                scanned++;
                 fs::path device_path = entry.path();
                 // Looking for an existing keyboard
                 bool exists = false;
@@ -172,16 +194,59 @@ void Keyboards::updateHardware() {
                         break;
                     }
                 }
-                if (!exists) {
-                    keyboard = std::make_shared<input::EvdevKeyboard>(device_path);
-                    if (keyboard->initializeAndProbe(keymap, compose_table, keyboardHandler)) {
-                        std::cout << "Adding found keyboard: " << device_path << std::endl;
-                        this->push_back(keyboard);
-                        //break;  // Success
-                    }
+                if (exists)
+                    continue;
+                // A node already probed and rejected: skip it.  Every
+                // re-probe would pay another open()+close() pair, and the
+                // close() can block for tens of milliseconds (see above).
+                if (rejected_devices.count(name)) {
+                    skipped_rejected++;
+                    continue;
                 }
+                probed++;
+                auto candidate = std::make_shared<input::EvdevKeyboard>(device_path);
+                const uint64_t t_probe0 = mono_ns();
+                bool is_keyboard_device = false;
+                try {
+                    is_keyboard_device = candidate->initializeAndProbe(keymap, compose_table, keyboardHandler);
+                } catch (const std::exception& ex) {
+                    // An unopenable device (permissions, or the node went
+                    // away between readdir and open): do NOT let the
+                    // exception escape — it used to propagate out of
+                    // Platform::run and terminate the game (the event loop
+                    // has no catch) — and do not re-probe the node either.
+                    rejected_devices.insert(name);
+                    printf("[T-kbd] probe %s: FAILED (%s)\n", device_path.c_str(), ex.what());
+                    fflush(stdout);
+                    continue;
+                }
+                const uint64_t t_probe1 = mono_ns();
+                if (is_keyboard_device) {
+                    std::cout << "Adding found keyboard: " << device_path << std::endl;
+                    this->push_back(candidate);
+                    //break;  // Success
+                } else {
+                    rejected_devices.insert(name);
+                }
+                // [T-kbd] trace: drop the local reference HERE, so a rejected
+                // node's close() happens now (and gets measured) instead of
+                // at the next iteration's reassignment.  Accepted nodes stay
+                // alive — the list holds a reference.  "close" is the
+                // evdev-node close() latency that used to freeze the loop.
+                candidate.reset();
+                const uint64_t t_probe2 = mono_ns();
+                printf("[T-kbd] probe %s: %s probe=%.2fms close=%.2fms\n",
+                       device_path.c_str(),
+                       is_keyboard_device ? "keyboard" : "rejected (no EV_KEY)",
+                       (double)(t_probe1 - t_probe0) / 1e6,
+                       (double)(t_probe2 - t_probe1) / 1e6);
+                fflush(stdout);
             }
         }
+        printf("[T-kbd] scan: %zu event node(s), %zu probed, %zu skipped (rejected), %.2f ms\n",
+               scanned, probed, skipped_rejected,
+               (double)(mono_ns() - t_scan0) / 1e6);
+        fflush(stdout);
         keyboards_poll_counter = 0;
     }
     keyboards_poll_counter ++;

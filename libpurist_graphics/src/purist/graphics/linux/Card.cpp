@@ -31,8 +31,10 @@
 #ifdef PURIST_GRAPHICS_GTK4
 #include "GTK4DisplayBackend.h"
 #endif
+#include <algorithm>
 #include <cassert>
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <unistd.h>
@@ -43,31 +45,128 @@
 
 #include <vector>
 #include <iostream>
+#include <ctime>
+
+namespace {
+/* CLOCK_MONOTONIC ns — the [T-drm] timing instrumentation below. */
+inline uint64_t mono_ns() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+/* Reads a small sysfs file and trims surrounding whitespace. Returns false
+ * when the file does not exist or cannot be read. */
+bool readSysfsValue(const fs::path& path, std::string& value) {
+    std::ifstream file(path);
+    if (!file)
+        return false;
+    std::string line;
+    if (!std::getline(file, line))
+        return false;
+    const auto first = line.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) {
+        value.clear();
+        return true;
+    }
+    const auto last = line.find_last_not_of(" \t\r\n");
+    value = line.substr(first, last - first + 1);
+    return true;
+}
+
+/*
+ * Chooses the DRM card(s) the BareKMSDRM backend tries, in order (the GPU
+ * choosing algorithm):
+ *   1. If there is only one /dev/dri/cardN — try it.
+ *   2. If there are several and one of them has "1" in
+ *      /sys/class/drm/cardN/device/boot_vga (the card the firmware used as
+ *      the boot VGA device, typically the one with the connected displays)
+ *      — try ONLY that card; never fall back to another GPU.
+ *   3. If no boot_vga=1 card exists — try the cards in order (card0,
+ *      card1, ...), the first working one wins, as before.
+ * The reasoning and the final choice are logged.
+ */
+std::vector<fs::path> chooseGPU(const std::vector<fs::path>& cards) {
+    if (cards.empty())
+        throw std::runtime_error("No DRI cards found under /dev/dri");
+
+    if (cards.size() == 1) {
+        std::cout << "[gpu] Only one DRI card (" << cards[0].filename().string()
+                  << ") — using it." << std::endl;
+        return cards;
+    }
+
+    std::cout << "[gpu] " << cards.size() << " DRI cards found: ";
+    for (size_t i = 0; i < cards.size(); i++)
+        std::cout << (i > 0 ? ", " : "") << cards[i].filename().string();
+    std::cout << std::endl;
+
+    // The boot VGA device: /sys/class/drm/cardN/device/boot_vga == "1".
+    for (const auto& card : cards) {
+        const std::string name = card.filename().string();
+        std::string value;
+        if (!readSysfsValue(fs::path("/sys/class/drm") / name / "device" / "boot_vga", value)) {
+            std::cout << "[gpu] " << name << ": no boot_vga sysfs entry — skipped." << std::endl;
+            continue;
+        }
+        if (value == "1") {
+            std::cout << "[gpu] " << name << " is the boot VGA device (boot_vga=1)"
+                      << " — using it, without falling back to other GPUs." << std::endl;
+            return { card };
+        }
+        std::cout << "[gpu] " << name << ": boot_vga=" << value << " — not the boot VGA device." << std::endl;
+    }
+
+    // No boot VGA device: try the cards in order, card0 first.
+    std::cout << "[gpu] No boot VGA device — trying the cards in order:";
+    for (const auto& card : cards)
+        std::cout << " " << card.filename().string();
+    std::cout << std::endl;
+    return cards;
+}
+}
 
 namespace purist::graphics {
 
 std::unique_ptr<graphics::Card> Card::probeCard(std::shared_ptr<graphics::DisplayContentsHandler> contents, GraphicsBackend backend) {
-    // Probing dri cards
-    std::unique_ptr<graphics::Card> card;
-    fs::path dri_path = "/dev/dri";
-    std::string card_path;
+    // Probing dri cards: enumerate every /dev/dri/cardN, sorted so the
+    // candidate order is deterministic (directory_iterator's order is not).
+    const fs::path dri_path = "/dev/dri";
+    std::vector<fs::path> cards;
     for (const auto & entry : fs::directory_iterator(dri_path)) {
-        card_path = entry.path();
-        if (card_path.find(std::string(dri_path / "card")) == 0) {
-            try {
-                card = std::make_unique<graphics::Card>(card_path, backend);
-                card->initialize(contents);
-            } catch (const errcode_exception& ex) {
-                if (ex.errcode == EOPNOTSUPP) {
-                    std::cout << "DRM not supported at " << card_path << std::endl;
-                } else {
-                    std::cout << "DRM can not be initialized at " << card_path << ": " << ex.what() << std::endl;
-                }
-                card = nullptr;
-                continue;
+        const fs::path path = entry.path();
+        if (path.filename().string().rfind("card", 0) == 0)
+            cards.push_back(path);
+    }
+    std::sort(cards.begin(), cards.end());
+    if (cards.empty()) {
+        throw std::runtime_error("Can't find a card supporting DRM.");
+    }
+
+    // The GPU choosing algorithm (chooseGPU) decides which cards to try and
+    // in which order; its reasoning and final choice are logged there. When
+    // a boot VGA device was found, the list holds exactly that one card — no
+    // fallback to another GPU. Otherwise it holds every card in order and
+    // the first working one wins, as before.
+    const std::vector<fs::path> try_order = chooseGPU(cards);
+
+    std::unique_ptr<graphics::Card> card;
+    fs::path card_path;
+    for (const auto& candidate : try_order) {
+        card_path = candidate;
+        try {
+            card = std::make_unique<graphics::Card>(card_path, backend);
+            card->initialize(contents);
+        } catch (const errcode_exception& ex) {
+            if (ex.errcode == EOPNOTSUPP) {
+                std::cout << "DRM not supported at " << card_path << std::endl;
+            } else {
+                std::cout << "DRM can not be initialized at " << card_path << ": " << ex.what() << std::endl;
             }
-            break; // Success
+            card = nullptr;
+            continue;
         }
+        break; // Success
     }
     if (card == nullptr) {
         throw std::runtime_error("Can't find a card supporting DRM.");
@@ -242,7 +341,18 @@ void Card::processFd(std::vector<EventHandle>::iterator& fds_iter)
     if (fds_iter->fd != fd) throw errcode_exception(-1, "The fd is not the videocard's fd");
 
     if (fds_iter->revents != 0) {
-        drmHandleEvent(fd, &ev);
+        /* [T-drm] trace: drmHandleEvent dispatches every pending DRM event
+         * (page-flip completions -> DisplayImpl::draw -> render -> next
+         * flip).  A call handling MANY events at once means flip events are
+         * batching up (the "events accumulate" workaround in draw()), and a
+         * SLOW call means the render itself blocked the loop. */
+        const uint64_t t0 = mono_ns();
+        const int nev = drmHandleEvent(fd, &ev);
+        const double dur_ms = (double)(mono_ns() - t0) / 1e6;
+        if (nev > 1 || dur_ms > 5.0) {
+            printf("[T-drm] drmHandleEvent: %d event(s) in %.2f ms\n", nev, dur_ms);
+            fflush(stdout);
+        }
     }
 
 	fds_iter++;

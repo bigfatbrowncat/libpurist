@@ -17,6 +17,25 @@
 #include <xkbcommon/xkbcommon.h>
 #include <xkbcommon/xkbcommon-compose.h>
 
+#include <ctime>
+
+namespace {
+/* CLOCK_MONOTONIC ns — timestamps the evdev read-latency trace below. */
+inline uint64_t mono_ns() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+/* CLOCK_REALTIME ns — the evdev input_event timestamps are wall-clock based
+ * (verified: comparing them against CLOCK_MONOTONIC underflows by ~527 years),
+ * so the kernel->read lag must be measured in the same clock. */
+inline uint64_t real_ns() {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+}
+
 namespace purist::input {
 
 #define NLONGS(n) (((n) + LONG_BIT - 1) / LONG_BIT)
@@ -368,8 +387,31 @@ bool EvdevKeyboard::read_keyboard(bool with_compose)
     /* No fancy error checking here. */
     while ((len = read(this->fd, &evs, sizeof(evs))) > 0) {
         const size_t nevs = len / sizeof(struct input_event);
-        for (size_t i = 0; i < nevs; i++)
-            process_event(evs[i].type, evs[i].code, evs[i].value, with_compose);
+        for (size_t i = 0; i < nevs; i++) {
+            /* [T-in] trace: every evdev event carries the KERNEL's
+             * CLOCK_MONOTONIC timestamp (the instant the hardware interrupt
+             * raised it).  "lag" is how long the event waited between the
+             * kernel and this read() — i.e. poll() wake latency + scheduler
+             * delay.  "dispatch" is the xkb + handler time for the event.
+             * A large lag means the event loop did not wake up promptly. */
+            if (evs[i].type == EV_KEY) {
+                const uint64_t now = mono_ns();
+                const uint64_t now_real = real_ns();
+                const uint64_t kern = (uint64_t)evs[i].time.tv_sec * 1000000000ull
+                                    + (uint64_t)evs[i].time.tv_usec * 1000ull;
+                const uint64_t t_dispatch = now;
+                process_event(evs[i].type, evs[i].code, evs[i].value, with_compose);
+                const uint64_t t_done = mono_ns();
+                const int64_t lag_ns = (int64_t)(now_real - kern);
+                printf("[T-in] %s code=%u val=%d lag=%.2fms dispatch=%.2fms\n",
+                       node.c_str(), (unsigned)evs[i].code, (int)evs[i].value,
+                       (double)lag_ns / 1e6,
+                       (double)(t_done - t_dispatch) / 1e6);
+                fflush(stdout);
+            } else {
+                process_event(evs[i].type, evs[i].code, evs[i].value, with_compose);
+            }
+        }
     }
 
     if (len < 0) {

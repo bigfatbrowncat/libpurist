@@ -53,6 +53,19 @@ private:
 	uint32_t dbg_n = 0;
 	uint64_t dbg_log_ns = 0;
 
+	// [T-flip] trace: page-flip completion latency (drmModePageFlip issue ->
+	// flip-event receipt), the kernel's own vblank timestamp vs our receipt
+	// time (DRM-fd wake latency inside drmHandleEvent), and the flip-to-flip
+	// period.  A large vblank lag means the event loop noticed the completed
+	// flip late; a large issue->complete beyond one period means frames are
+	// being missed (the page_flips_pending gate).
+	uint64_t dbg_flip_issued_ns = 0;
+	uint64_t dbg_flip_prev_event_ns = 0;
+	uint64_t dbg_flipwait_sum_ns = 0, dbg_flipwait_max_ns = 0;
+	uint64_t dbg_vblag_sum_ns = 0, dbg_vblag_max_ns = 0;
+	uint64_t dbg_period_sum_ns = 0;
+	uint32_t dbg_flip_n = 0;
+
     // bool crtc_set_successfully = false;
     // bool is_in_drawing_loop = false;
 	bool destroying_in_progress = false;

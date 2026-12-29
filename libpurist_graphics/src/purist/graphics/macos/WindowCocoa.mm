@@ -191,9 +191,12 @@ static void updatePixelSize() {
 //     animating, startCustomAnimationToExit CLEARS it before animating.
 //
 // (c) TIMING. AppKit starts the space switch when the duration it passed
-//     elapses, whatever our animation is doing, so the animation runs for
-//     exactly that duration, linearly (an ease-in-out tail would park the
-//     window). The transition FINISHES at windowDidEnter/DidExitFullScreen:
+//     elapses, whatever our animation is doing — so the animation deliberately
+//     LANDS EARLY AND PARKS: it runs for kFsLandAtFraction of the requested
+//     duration (strong ease-out onto the exact target), then holds. The
+//     space-switch stall that follows then freezes an already-full-screen
+//     (enter) / already-restored (exit) window instead of a window mid-zoom.
+//     The transition FINISHES at windowDidEnter/DidExitFullScreen:
 //     (the space switch), not in the animation's completion: the two race at
 //     ~duration. constrainFrameRect:toScreen: is bypassed while a transition
 //     is in flight (TetrisWindow), so the enter animation lands exactly on the
@@ -215,10 +218,11 @@ static void updatePixelSize() {
 //     post-transition render only AFTER the switch — a visible scale jump).
 //     Every present is UNTIED from the CATransaction for the whole transition
 //     (fsBeginTransition: presentsWithTransaction = NO,
-//     allowsNextDrawableTimeout = NO), because the WindowServer holds
-//     transactions for ~500 ms during the space switch; the latter also makes
-//     nextDrawable return nil instead of blocking if the pool starves during
-//     the switch (that frame is skipped, the layer keeps its last one).
+//     allowsNextDrawableTimeout = YES), because the WindowServer holds
+//     transactions for ~500 ms during the space switch; the latter arms the
+//     1 s timeout so nextDrawable returns nil instead of blocking indefinitely
+//     if the pool starves during the switch (that frame is skipped, the layer
+//     keeps its last one, and the next pump re-signals the latest size).
 //     The windowDidResize: synchronous repaint stays suppressed in BOTH
 //     phases: the pump drives the repaints instead (the same handshake, the
 //     same cadence as a drag resize).
@@ -240,6 +244,12 @@ static NSRect s_enterTarget = NSZeroRect;  // the screen frame for the enter ani
 static double s_fsAnimStartT = -1.0;
 static double s_fsAnimDuration = 0.0;
 static double s_fsBeginT = -1.0;
+// The animation LANDS the frame at this fraction of AppKit's requested duration
+// (strong ease-out onto the exact target), then PARKS: the space switch fires at
+// the full requested duration regardless of our animation, so the stall that
+// follows freezes an already-full-screen (enter) / already-restored (exit) window
+// instead of a window mid-zoom — the visible "freeze + jump" at the end of the zoom.
+static const NSTimeInterval kFsLandAtFraction = 0.48;
 
 static void fsLog(const char* what);  // defined below
 
@@ -256,7 +266,15 @@ static void fsBeginTransition(int phase) {
     CAMetalLayer* l = fsLayer();
     if (l) {
         l.presentsWithTransaction = NO;
-        l.allowsNextDrawableTimeout = NO;
+        // YES = the 1 s timeout is ARMED: nextDrawable returns nil (frame
+        // skipped) when the pool starves instead of blocking forever. NO — the
+        // previous value here — makes nextDrawable block INDEFINITELY until the
+        // WindowServer hands a drawable back, which wedged the GAME thread for
+        // the whole ~350 ms space switch (measured: a 386 ms + a 95 ms stall between
+        // presents), stalling every animation frame that tried to present during
+        // the switch. With YES the wait is bounded and the pump re-signals the
+        // latest size ~16 ms later, so content resumes as soon as the pool refills.
+        l.allowsNextDrawableTimeout = YES;
     }
 }
 // Back to the normal state. Deliberately does NOT repaint: the synchronous
@@ -276,7 +294,17 @@ static void fsFinishTransition(void) {
 // is now in the space it belongs to. Idempotent.
 static void fsSpaceSwitched(void) {
     if (g_fsPhase == 0) return;
-    [s_window makeKeyAndOrderFront:nil];
+    // makeKeyAndOrderFront round-trips to the WindowServer, which is still mid
+    // space-switch here — the call can block ~100 ms and would stall this
+    // did*FullScreen handler (and the pump that follows) right when the final
+    // full-screen frame needs to go out. Defer it to the next run-loop turn: the
+    // transition closes (g_fsPhase = 0) immediately, so the pump presents the
+    // final-size frame without the extra wait. The live window was never
+    // ordered out, so it is already visible in its new space — this is only a
+    // key/visibility safety net, and s_window is re-checked when the block runs.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (s_window != nil) [s_window makeKeyAndOrderFront:nil];
+    });
     fsFinishTransition();
 }
 // The transition failed (windowDidFailTo*) or a watchdog fired: put the live
@@ -348,10 +376,10 @@ static void fsLog(const char* what) {
     // after didEnterFullScreen).
     const int onSpace = s_window ? (int)[s_window isOnActiveSpace] : -1;
     NSString* g = l ? l.contentsGravity : nil;
-    fprintf(stderr, "[tetris][fs] %s t=%.4f frame=%gx%g content=%gx%g "
+    fprintf(stderr, "[tetris][fs] %s t=%.4f org=%.0f,%.0f frame=%gx%g content=%gx%g "
             "layer=%gx%g drawable=%lux%lu px=%ux%u gravity=%s vis=%d fs=%d space=%d\n",
             what, CACurrentMediaTime(),
-            f.size.width, f.size.height, b.size.width, b.size.height,
+            f.origin.x, f.origin.y, f.size.width, f.size.height, b.size.width, b.size.height,
             l ? l.bounds.size.width : 0.0, l ? l.bounds.size.height : 0.0,
             l ? (unsigned long)l.drawableSize.width : 0UL,
             l ? (unsigned long)l.drawableSize.height : 0UL,
@@ -456,14 +484,29 @@ using namespace purist::graphics;
     return [NSArray arrayWithObject:window];
 }
 - (void)window:(NSWindow*)window startCustomAnimationToEnterFullScreenWithDuration:(NSTimeInterval)duration {
-    fsLog("startCustomAnimationToEnterFullScreen");
+    { char b[160]; snprintf(b, sizeof(b), "startCustomAnimationToEnterFullScreen dur=%.3f land=%.3f", duration, duration * kFsLandAtFraction); fsLog(b); }
     // REQUIRED (block comment (b)): full-screen style BEFORE animating.
+    // AppKit ENFORCES the style by pre-sizing the window to the full-screen
+    // frame — a visible ~30 ms blip at (0,0) (bottom-left, stale letterboxed
+    // drawable) right before the zoom starts. Pre-empt it: position the window
+    // at the enter target first (display:NO — the model frame moves, nothing
+    // reaches the screen), so the enforcement finds the window already there
+    // and skips the pre-size; then snap back to the windowed frame (also
+    // uncommitted). The run loop commits the windowed frame only — the blip
+    // is never composited.
+    NSRect saved = [window frame];
+    [window setFrame:s_enterTarget display:NO];
     [window setStyleMask:[window styleMask] | NSWindowStyleMaskFullScreen];
+    [window setFrame:saved display:NO];
+    { NSRect fr = [window frame]; char b[160]; snprintf(b, sizeof(b), "afterStyleMask org=%.0f,%.0f frame=%gx%g", fr.origin.x, fr.origin.y, fr.size.width, fr.size.height); fsLog(b); }
     s_fsAnimStartT = CACurrentMediaTime();  // arm the watchdog
     s_fsAnimDuration = duration;
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext* ctx) {
-        ctx.duration = duration;
-        ctx.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+        // Land early and park (kFsLandAtFraction): the space-switch stall that
+        // follows freezes the already-full-screen window instead of a mid-zoom one.
+        ctx.duration = duration * kFsLandAtFraction;
+        ctx.timingFunction = [CAMediaTimingFunction
+            functionWithControlPoints:0.15f :0.85f :0.30f :1.0f];  // strong ease-out
         [[s_window animator] setFrame:s_enterTarget display:YES];
     } completionHandler:^{
         // Finishing happens at the space switch (block comment (c)).
@@ -472,15 +515,18 @@ using namespace purist::graphics;
 }
 - (void)window:(NSWindow*)window startCustomAnimationToExitFullScreenWithDuration:(NSTimeInterval)duration {
     const NSRect target = fsExitFrameTarget();
-    fsLog("startCustomAnimationToExitFullScreen");
+    { char b[160]; snprintf(b, sizeof(b), "startCustomAnimationToExitFullScreen dur=%.3f land=%.3f", duration, duration * kFsLandAtFraction); fsLog(b); }
     // REQUIRED (block comment (b)): leave the full-screen style BEFORE
     // animating, so the window is titled again when the switch moves it back.
     [window setStyleMask:[window styleMask] & ~NSWindowStyleMaskFullScreen];
     s_fsAnimStartT = CACurrentMediaTime();  // arm the watchdog
     s_fsAnimDuration = duration;
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext* ctx) {
-        ctx.duration = duration;
-        ctx.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+        // Land early and park (kFsLandAtFraction): the window is already at its
+        // restored size when the space-switch stall hits and moves it back.
+        ctx.duration = duration * kFsLandAtFraction;
+        ctx.timingFunction = [CAMediaTimingFunction
+            functionWithControlPoints:0.15f :0.85f :0.30f :1.0f];  // strong ease-out
         [[s_window animator] setFrame:target display:YES];
     } completionHandler:^{
         fsLog("exit animation done");
@@ -505,6 +551,11 @@ using namespace purist::graphics;
     (void)window;
     fsLog("didFailToExitFullScreen");
     fsAbortTransition();
+}
+- (void)windowDidMove:(NSNotification*)note {
+    (void)note;
+    if (g_fsPhase != 0)
+        fsLog("windowDidMove (transition)");
 }
 - (void)windowDidResize:(NSNotification*)note {
     (void)note;
@@ -762,7 +813,20 @@ void WindowCocoa::Impl::pumpFrame() {
     // no letterbox), the picture's aspect changes gradually with the window
     // (windowed <-> full screen), and the last animation frame is already the
     // final one — no rescale jump when the space switch lands.
-    if (g_fsPhase != 0 && s_window != nil) updatePixelSize();
+    if (g_fsPhase != 0 && s_window != nil) {
+        updatePixelSize();
+        // DIAGNOSTIC (temporary): catch the transient "small window near the
+        // bottom-left origin" state. In the normal zoom the origin only reaches
+        // (0,0) when the window is already ~1800 wide, so origin<60 && width<1300
+        // fires ONLY on the glitch.
+        NSRect fr = [s_window frame];
+        if (fr.origin.x < 60 && fr.origin.y < 60 && fr.size.width < 1300) {
+            char b[160];
+            snprintf(b, sizeof(b), "GLITCH near-origin org=%.0f,%.0f frame=%gx%g",
+                     fr.origin.x, fr.origin.y, fr.size.width, fr.size.height);
+            fsLog(b);
+        }
+    }
     // Test hook (see s_fsTestT): toggleFullScreen: at each scheduled time —
     // the programmatic twin of the green button (the same custom transition).
     // Deferred while a transition is still in flight (g_fsPhase != 0), so a

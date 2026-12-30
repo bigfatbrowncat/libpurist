@@ -225,19 +225,6 @@ void SkiaMetalOverlay::prepareView() {
     // (triple-buffered) and wrap its texture as the render surface. When no
     // drawable is available the frame is skipped — m_surface stays null and
     // the caller renders nothing, the last presented frame stays on screen.
-    if (!m_syncResizeFrame && g_fsPhase.load() != 0) {
-        // A full-screen transition is in flight: freeze the FREE-RUNNING
-        // presentation — no nextDrawable (the pool would starve) and no draw
-        // into the previous frame's texture (it is still in flight). The
-        // pump-driven synchronous repaints (m_syncResizeFrame — WindowCocoa's
-        // pumpFrame tracks the animating size and repaints every pump) render
-        // through the animation instead, in BOTH directions (WindowCocoa.mm's
-        // block comment (d)). The layer's permanent kCAGravityResizeAspect
-        // only letterboxes a frame the pump could not render (e.g. a starved
-        // drawable during the space switch).
-        m_surface.reset();
-        return;
-    }
     CAMetalLayer* layer = (__bridge CAMetalLayer*)m_layer;
     if (layer == nil) return;  // not inited (or shut down)
     m_surface.reset();
